@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 
 // ==========================================
@@ -18,7 +18,106 @@ interface Question {
   explanation: string;
 }
 
+interface SavedProgress {
+  answers: Record<number, number>;
+  currentQIndex: number;
+}
+
+interface ActiveSessionRecord {
+  sessionId: string;
+  updatedAt: number;
+}
+
 const TOTAL_TESTS = 20;
+const PROGRESS_PREFIX = 'agri_new_era_progress_v1';
+const SESSION_PREFIX = 'agri_new_era_active_session_v1';
+const SESSION_TTL_MS = 1000 * 60 * 60 * 6; // 6 hours
+
+function normalizeIdentifier(raw: string): string {
+  return raw.trim().toLowerCase();
+}
+
+function getSessionStorageKey(identifier: string): string {
+  return `${SESSION_PREFIX}:${normalizeIdentifier(identifier)}`;
+}
+
+function readActiveSession(identifier: string): ActiveSessionRecord | null {
+  try {
+    const raw = localStorage.getItem(getSessionStorageKey(identifier));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ActiveSessionRecord;
+    if (!parsed?.sessionId || typeof parsed.updatedAt !== 'number') return null;
+    if (Date.now() - parsed.updatedAt > SESSION_TTL_MS) {
+      localStorage.removeItem(getSessionStorageKey(identifier));
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeActiveSession(identifier: string, sessionId: string): void {
+  try {
+    const record: ActiveSessionRecord = { sessionId, updatedAt: Date.now() };
+    localStorage.setItem(getSessionStorageKey(identifier), JSON.stringify(record));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function clearActiveSessionIfOwner(identifier: string, sessionId: string): void {
+  try {
+    const current = readActiveSession(identifier);
+    if (current?.sessionId === sessionId) {
+      localStorage.removeItem(getSessionStorageKey(identifier));
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function getProgressStorageKey(identifier: string, testNum: number): string {
+  return `${PROGRESS_PREFIX}:${normalizeIdentifier(identifier)}:test:${testNum}`;
+}
+
+function loadSavedProgress(identifier: string, testNum: number): SavedProgress {
+  try {
+    const raw = localStorage.getItem(getProgressStorageKey(identifier, testNum));
+    if (!raw) return { answers: {}, currentQIndex: 0 };
+    const parsed = JSON.parse(raw);
+    return {
+      answers: parsed && typeof parsed.answers === 'object' && parsed.answers !== null ? parsed.answers : {},
+      currentQIndex: typeof parsed?.currentQIndex === 'number' && parsed.currentQIndex >= 0 ? parsed.currentQIndex : 0,
+    };
+  } catch {
+    return { answers: {}, currentQIndex: 0 };
+  }
+}
+
+function saveProgressToStorage(
+  identifier: string,
+  testNum: number,
+  answers: Record<number, number>,
+  currentQIndex: number
+): void {
+  try {
+    localStorage.setItem(
+      getProgressStorageKey(identifier, testNum),
+      JSON.stringify({ answers, currentQIndex })
+    );
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
+
+function clearProgressFromStorage(identifier: string, testNum: number): void {
+  try {
+    localStorage.removeItem(getProgressStorageKey(identifier, testNum));
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 function parseOptions(rawOptions: string | string[]): string[] {
   if (Array.isArray(rawOptions)) return rawOptions;
@@ -37,18 +136,75 @@ export default function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [screen, setScreen] = useState<'LOGIN' | 'DASHBOARD' | 'QUIZ' | 'RESULTS'>('LOGIN');
   const [studentId, setStudentId] = useState<string>('');
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [agreedDisclaimer, setAgreedDisclaimer] = useState<boolean>(false);
   const [loginError, setLoginError] = useState<string>('');
   const [completedTests, setCompletedTests] = useState<number[]>([]);
   const [selectedTestNum, setSelectedTestNum] = useState<number | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [currentQIndex, setCurrentQIndex] = useState<number>(0);
-  const [selectedOption, setSelectedOption] = useState<number | null>(null);
-  const [isAnswered, setIsAnswered] = useState<boolean>(false);
+  const [answersByQId, setAnswersByQId] = useState<Record<number, number>>({});
   const [score, setScore] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(false);
 
   const isDark = theme === 'dark';
+  const sessionRef = useRef<{ id: string | null; sid: string | null }>({ id: null, sid: null });
+
+  useEffect(() => {
+    sessionRef.current = { id: studentId.trim(), sid: activeSessionId };
+  }, [studentId, activeSessionId]);
+
+  const forceLogoutDuplicateSession = (message: string) => {
+    setActiveSessionId(null);
+    setSelectedTestNum(null);
+    setQuestions([]);
+    setCurrentQIndex(0);
+    setAnswersByQId({});
+    setScreen('LOGIN');
+    setLoginError(message);
+  };
+
+  // Watch for another tab/window logging in with the same identifier & keep session heartbeat alive
+  useEffect(() => {
+    const normalizedId = studentId.trim();
+    if (!normalizedId || !activeSessionId || screen === 'LOGIN') return;
+
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== getSessionStorageKey(normalizedId)) return;
+      const latest = readActiveSession(normalizedId);
+      if (!latest || latest.sessionId !== activeSessionId) {
+        forceLogoutDuplicateSession(
+          'This Mobile No. / Email ID was opened in another tab or session. Only one active login is allowed.'
+        );
+      }
+    };
+
+    window.addEventListener('storage', handleStorage);
+    const heartbeat = window.setInterval(() => {
+      const current = readActiveSession(normalizedId);
+      if (current && current.sessionId !== activeSessionId) {
+        forceLogoutDuplicateSession(
+          'This Mobile No. / Email ID is already active in another session.'
+        );
+      } else {
+        writeActiveSession(normalizedId, activeSessionId);
+      }
+    }, 5000);
+
+    return () => {
+      window.removeEventListener('storage', handleStorage);
+      window.clearInterval(heartbeat);
+    };
+  }, [studentId, activeSessionId, screen]);
+
+  // Release session lock on full logout/switch ID
+  const releaseCurrentSession = () => {
+    const { id, sid } = sessionRef.current;
+    if (id && sid) {
+      clearActiveSessionIfOwner(id, sid);
+    }
+    setActiveSessionId(null);
+  };
 
   const fetchCompletedTests = async (identifier: string) => {
     const { data: attempts } = await supabase
@@ -85,6 +241,20 @@ export default function App() {
         return;
       }
 
+      // Single-login check for the same identifier
+      const existingSession = readActiveSession(normalizedId);
+      if (existingSession) {
+        setLoginError(
+          'This Mobile No. / Email ID is already logged in. Please close or log out of the active session first.'
+        );
+        setLoading(false);
+        return;
+      }
+
+      const newSessionId = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      writeActiveSession(normalizedId, newSessionId);
+      setActiveSessionId(newSessionId);
+
       await fetchCompletedTests(normalizedId);
       setScreen('DASHBOARD');
     } catch {
@@ -101,7 +271,8 @@ export default function App() {
     const { data: fetchedQuestions, error } = await supabase
       .from('agri_new_era_questions')
       .select('*')
-      .eq('test_number', testNum);
+      .eq('test_number', testNum)
+      .order('id', { ascending: true });
 
     if (error || !fetchedQuestions || fetchedQuestions.length === 0) {
       alert('No questions found for this test yet.');
@@ -109,25 +280,49 @@ export default function App() {
       return;
     }
 
-    setQuestions(fetchedQuestions as Question[]);
-    setCurrentQIndex(0);
-    setSelectedOption(null);
-    setIsAnswered(false);
+    const typedQuestions = fetchedQuestions as Question[];
+    const saved = loadSavedProgress(studentId, testNum);
+    const validAnswers: Record<number, number> = {};
+    for (const q of typedQuestions) {
+      if (typeof saved.answers[q.id] === 'number') {
+        validAnswers[q.id] = saved.answers[q.id];
+      }
+    }
+    const safeIndex = Math.min(Math.max(saved.currentQIndex, 0), typedQuestions.length - 1);
+
+    setQuestions(typedQuestions);
+    setAnswersByQId(validAnswers);
+    setCurrentQIndex(safeIndex);
+    saveProgressToStorage(studentId, testNum, validAnswers, safeIndex);
     setScore(0);
     setScreen('QUIZ');
     setLoading(false);
   };
 
   const handleOptionClick = (optionIndex: number) => {
-    if (isAnswered) return;
-    setSelectedOption(optionIndex);
-    setIsAnswered(true);
-    if (optionIndex === questions[currentQIndex].correct_index) {
-      setScore((prev) => prev + 1);
-    }
+    if (!currentQuestion || selectedTestNum === null || isAnswered) return;
+
+    const updatedAnswers = {
+      ...answersByQId,
+      [currentQuestion.id]: optionIndex,
+    };
+    setAnswersByQId(updatedAnswers);
+    saveProgressToStorage(studentId, selectedTestNum, updatedAnswers, currentQIndex);
   };
 
-  const finishTest = async (finalScore: number) => {
+  const calculateScoreFromAnswers = (
+    questionList: Question[],
+    answerMap: Record<number, number>
+  ): number => {
+    return questionList.reduce((acc, q) => {
+      return answerMap[q.id] === q.correct_index ? acc + 1 : acc;
+    }, 0);
+  };
+
+  const finishTest = async () => {
+    const finalScore = calculateScoreFromAnswers(questions, answersByQId);
+    setScore(finalScore);
+
     if (selectedTestNum !== null && studentId.trim()) {
       await supabase.from('agri_new_era_attempts').insert({
         student_identifier: studentId.trim(),
@@ -135,6 +330,7 @@ export default function App() {
         score: finalScore,
         total_questions: questions.length,
       });
+      clearProgressFromStorage(studentId, selectedTestNum);
       setCompletedTests((prev) =>
         prev.includes(selectedTestNum) ? prev : [...prev, selectedTestNum]
       );
@@ -142,14 +338,26 @@ export default function App() {
     setScreen('RESULTS');
   };
 
-  const nextQuestion = async () => {
+  const goToQuestion = (nextIdx: number) => {
+    const clampedIdx = Math.min(Math.max(nextIdx, 0), questions.length - 1);
+    setCurrentQIndex(clampedIdx);
+    if (selectedTestNum !== null) {
+      saveProgressToStorage(studentId, selectedTestNum, answersByQId, clampedIdx);
+    }
+  };
+
+  const handleBackQuestion = () => {
+    if (currentQIndex > 0) {
+      goToQuestion(currentQIndex - 1);
+    }
+  };
+
+  const handleNextOrSubmit = async () => {
     if (currentQIndex < questions.length - 1) {
-      setCurrentQIndex((prev) => prev + 1);
-      setSelectedOption(null);
-      setIsAnswered(false);
+      goToQuestion(currentQIndex + 1);
     } else {
       setLoading(true);
-      await finishTest(score);
+      await finishTest();
       setLoading(false);
     }
   };
@@ -164,6 +372,9 @@ export default function App() {
 
   const currentQuestion = questions[currentQIndex];
   const currentOptions = currentQuestion ? parseOptions(currentQuestion.options) : [];
+  const selectedOption = currentQuestion ? (answersByQId[currentQuestion.id] ?? null) : null;
+  const isAnswered = selectedOption !== null;
+  const attemptedCount = Object.keys(answersByQId).length;
   const accuracyPct =
     questions.length > 0 ? Math.round((score / questions.length) * 100) : 0;
 
@@ -286,7 +497,10 @@ export default function App() {
             </div>
             <button
               type="button"
-              onClick={() => setScreen('LOGIN')}
+              onClick={() => {
+                releaseCurrentSession();
+                setScreen('LOGIN');
+              }}
               style={{
                 padding: '9px 15px',
                 borderRadius: 10,
@@ -297,7 +511,7 @@ export default function App() {
                 cursor: 'pointer',
               }}
             >
-              Switch ID
+              Logout / Switch ID
             </button>
           </div>
 
@@ -310,6 +524,9 @@ export default function App() {
           >
             {Array.from({ length: TOTAL_TESTS }, (_, i) => i + 1).map((testNum) => {
               const isDone = completedTests.includes(testNum);
+              const savedForTest = !isDone ? loadSavedProgress(studentId, testNum) : null;
+              const savedCount = savedForTest ? Object.keys(savedForTest.answers).length : 0;
+
               return (
                 <div
                   key={testNum}
@@ -347,7 +564,11 @@ export default function App() {
                         color: isDark ? '#cbd5e1' : '#334155',
                       }}
                     >
-                      {isDone ? 'Attempted' : '50 MCQs • Bilingual'}
+                      {isDone
+                        ? 'Attempted'
+                        : savedCount > 0
+                        ? `Saved: ${savedCount} / 50`
+                        : '50 MCQs • Bilingual'}
                     </p>
                   </div>
 
@@ -358,7 +579,7 @@ export default function App() {
                     className="btn-primary-portal"
                     style={{ marginTop: 0, padding: '9px 12px', fontSize: '0.9rem' }}
                   >
-                    {isDone ? 'Attempted' : 'Start Test'}
+                    {isDone ? 'Attempted' : savedCount > 0 ? 'Resume Test' : 'Start Test'}
                   </button>
                 </div>
               );
@@ -382,7 +603,7 @@ export default function App() {
           >
             <span>Mock Test: {selectedTestNum}</span>
             <span>
-              Question {currentQIndex + 1} / {questions.length}
+              Question {currentQIndex + 1} / {questions.length} • Saved: {attemptedCount}
             </span>
           </div>
 
@@ -483,17 +704,43 @@ export default function App() {
             </div>
           )}
 
-          {isAnswered && (
+          <div
+            style={{
+              display: 'flex',
+              gap: 12,
+              marginTop: 18,
+            }}
+          >
             <button
               type="button"
-              onClick={nextQuestion}
+              onClick={handleBackQuestion}
+              disabled={currentQIndex === 0}
+              style={{
+                flex: 1,
+                padding: '12px 16px',
+                borderRadius: 12,
+                border: `1.5px solid ${isDark ? '#475569' : '#94a3b8'}`,
+                background: isDark ? '#1e293b' : '#f1f5f9',
+                color: isDark ? '#f8fafc' : '#090d16',
+                fontWeight: 800,
+                cursor: currentQIndex === 0 ? 'not-allowed' : 'pointer',
+                opacity: currentQIndex === 0 ? 0.5 : 1,
+              }}
+            >
+              ← Back
+            </button>
+
+            <button
+              type="button"
+              onClick={handleNextOrSubmit}
               className="btn-primary-portal"
+              style={{ flex: 2, marginTop: 0 }}
             >
               {currentQIndex === questions.length - 1
                 ? 'Submit Entire Test'
-                : 'Next Question'}
+                : 'Next →'}
             </button>
-          )}
+          </div>
         </div>
       )}
 
