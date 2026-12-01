@@ -158,7 +158,7 @@ export default function App() {
     setLoginError(message);
   };
 
-  // Release remote session on page refresh / tab close so refreshing always starts logged out cleanly
+  // Condition 1: Release remote session on page refresh / tab hide so reloads always start logged out
   useEffect(() => {
     const handlePageHide = () => {
       const { id, sid } = sessionRef.current;
@@ -177,7 +177,7 @@ export default function App() {
     };
   }, []);
 
-  // Automatically log out the earlier session if another session logs in with the same ID
+  // Condition 3: Automatically log out the earlier session if another session logs in with the same ID
   useEffect(() => {
     const normalizedId = normalizeIdentifier(studentId);
     if (!normalizedId || !activeSessionId || screen === 'LOGIN') return;
@@ -253,7 +253,7 @@ export default function App() {
         return;
       }
 
-      // Claim a fresh session ID in Supabase so any earlier session with this ID is logged out
+      // Condition 2: Claim a fresh session ID in Supabase so any earlier session with this ID is logged out
       const newSessionId = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
       await claimRemoteSession(normalizedId, newSessionId);
 
