@@ -23,58 +23,52 @@ interface SavedProgress {
   currentQIndex: number;
 }
 
-interface ActiveSessionRecord {
-  sessionId: string;
-  updatedAt: number;
-}
-
 const TOTAL_TESTS = 20;
 const PROGRESS_PREFIX = 'agri_new_era_progress_v1';
-const SESSION_PREFIX = 'agri_new_era_active_session_v1';
-const SESSION_TTL_MS = 1000 * 60 * 60 * 6; // 6 hours
 
 function normalizeIdentifier(raw: string): string {
   return raw.trim().toLowerCase();
 }
 
-function getSessionStorageKey(identifier: string): string {
-  return `${SESSION_PREFIX}:${normalizeIdentifier(identifier)}`;
+async function claimRemoteSession(identifier: string, sessionId: string): Promise<boolean> {
+  const { error } = await supabase
+    .from('agri_new_era_allowed_students')
+    .update({
+      active_session_id: sessionId,
+      session_updated_at: new Date().toISOString(),
+    })
+    .eq('identifier', identifier);
+
+  return !error;
 }
 
-function readActiveSession(identifier: string): ActiveSessionRecord | null {
-  try {
-    const raw = localStorage.getItem(getSessionStorageKey(identifier));
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as ActiveSessionRecord;
-    if (!parsed?.sessionId || typeof parsed.updatedAt !== 'number') return null;
-    if (Date.now() - parsed.updatedAt > SESSION_TTL_MS) {
-      localStorage.removeItem(getSessionStorageKey(identifier));
-      return null;
-    }
-    return parsed;
-  } catch {
-    return null;
-  }
+async function touchRemoteSession(identifier: string, sessionId: string): Promise<void> {
+  await supabase
+    .from('agri_new_era_allowed_students')
+    .update({ session_updated_at: new Date().toISOString() })
+    .eq('identifier', identifier)
+    .eq('active_session_id', sessionId);
 }
 
-function writeActiveSession(identifier: string, sessionId: string): void {
-  try {
-    const record: ActiveSessionRecord = { sessionId, updatedAt: Date.now() };
-    localStorage.setItem(getSessionStorageKey(identifier), JSON.stringify(record));
-  } catch {
-    // Ignore storage errors
-  }
+async function clearRemoteSessionIfOwner(identifier: string, sessionId: string): Promise<void> {
+  await supabase
+    .from('agri_new_era_allowed_students')
+    .update({ active_session_id: null })
+    .eq('identifier', identifier)
+    .eq('active_session_id', sessionId);
 }
 
-function clearActiveSessionIfOwner(identifier: string, sessionId: string): void {
-  try {
-    const current = readActiveSession(identifier);
-    if (current?.sessionId === sessionId) {
-      localStorage.removeItem(getSessionStorageKey(identifier));
-    }
-  } catch {
-    // Ignore storage errors
+async function getRemoteSessionId(identifier: string): Promise<string | null | undefined> {
+  const { data, error } = await supabase
+    .from('agri_new_era_allowed_students')
+    .select('active_session_id')
+    .eq('identifier', identifier)
+    .maybeSingle();
+
+  if (error || !data || !('active_session_id' in data)) {
+    return undefined;
   }
+  return (data as { active_session_id?: string | null }).active_session_id ?? null;
 }
 
 function getProgressStorageKey(identifier: string, testNum: number): string {
@@ -151,10 +145,10 @@ export default function App() {
   const sessionRef = useRef<{ id: string | null; sid: string | null }>({ id: null, sid: null });
 
   useEffect(() => {
-    sessionRef.current = { id: studentId.trim(), sid: activeSessionId };
+    sessionRef.current = { id: normalizeIdentifier(studentId) || null, sid: activeSessionId };
   }, [studentId, activeSessionId]);
 
-  const forceLogoutDuplicateSession = (message: string) => {
+  const forceLogoutSession = (message: string) => {
     setActiveSessionId(null);
     setSelectedTestNum(null);
     setQuestions([]);
@@ -164,44 +158,62 @@ export default function App() {
     setLoginError(message);
   };
 
-  // Watch for another tab/window logging in with the same identifier & keep session heartbeat alive
+  // Release remote session on page refresh / tab close so refreshing always starts logged out cleanly
   useEffect(() => {
-    const normalizedId = studentId.trim();
-    if (!normalizedId || !activeSessionId || screen === 'LOGIN') return;
-
-    const handleStorage = (event: StorageEvent) => {
-      if (event.key !== getSessionStorageKey(normalizedId)) return;
-      const latest = readActiveSession(normalizedId);
-      if (!latest || latest.sessionId !== activeSessionId) {
-        forceLogoutDuplicateSession(
-          'This Mobile No. / Email ID was opened in another tab or session. Only one active login is allowed.'
-        );
+    const handlePageHide = () => {
+      const { id, sid } = sessionRef.current;
+      if (id && sid) {
+        void clearRemoteSessionIfOwner(id, sid);
       }
     };
 
-    window.addEventListener('storage', handleStorage);
-    const heartbeat = window.setInterval(() => {
-      const current = readActiveSession(normalizedId);
-      if (current && current.sessionId !== activeSessionId) {
-        forceLogoutDuplicateSession(
-          'This Mobile No. / Email ID is already active in another session.'
-        );
-      } else {
-        writeActiveSession(normalizedId, activeSessionId);
+    window.addEventListener('pagehide', handlePageHide);
+    return () => {
+      window.removeEventListener('pagehide', handlePageHide);
+      const { id, sid } = sessionRef.current;
+      if (id && sid) {
+        void clearRemoteSessionIfOwner(id, sid);
       }
-    }, 5000);
+    };
+  }, []);
+
+  // Automatically log out the earlier session if another session logs in with the same ID
+  useEffect(() => {
+    const normalizedId = normalizeIdentifier(studentId);
+    if (!normalizedId || !activeSessionId || screen === 'LOGIN') return;
+
+    let cancelled = false;
+
+    const checkSessionConflict = async () => {
+      const remoteSessionId = await getRemoteSessionId(normalizedId);
+      if (cancelled) return;
+
+      if (remoteSessionId !== undefined && remoteSessionId !== activeSessionId) {
+        forceLogoutSession(
+          'This ID logged in from another session. You have been logged out automatically.'
+        );
+        return;
+      }
+
+      if (remoteSessionId === activeSessionId) {
+        await touchRemoteSession(normalizedId, activeSessionId);
+      }
+    };
+
+    const interval = window.setInterval(() => {
+      void checkSessionConflict();
+    }, 2500);
 
     return () => {
-      window.removeEventListener('storage', handleStorage);
-      window.clearInterval(heartbeat);
+      cancelled = true;
+      window.clearInterval(interval);
     };
   }, [studentId, activeSessionId, screen]);
 
-  // Release session lock on full logout/switch ID
   const releaseCurrentSession = () => {
     const { id, sid } = sessionRef.current;
     if (id && sid) {
-      clearActiveSessionIfOwner(id, sid);
+      void clearRemoteSessionIfOwner(id, sid);
     }
     setActiveSessionId(null);
   };
@@ -228,7 +240,7 @@ export default function App() {
     setLoginError('');
 
     try {
-      const normalizedId = studentId.trim();
+      const normalizedId = normalizeIdentifier(studentId);
       const { data: allowed, error: allowedError } = await supabase
         .from('agri_new_era_allowed_students')
         .select('*')
@@ -241,18 +253,11 @@ export default function App() {
         return;
       }
 
-      // Single-login check for the same identifier
-      const existingSession = readActiveSession(normalizedId);
-      if (existingSession) {
-        setLoginError(
-          'This Mobile No. / Email ID is already logged in. Please close or log out of the active session first.'
-        );
-        setLoading(false);
-        return;
-      }
-
+      // Claim a fresh session ID in Supabase so any earlier session with this ID is logged out
       const newSessionId = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-      writeActiveSession(normalizedId, newSessionId);
+      await claimRemoteSession(normalizedId, newSessionId);
+
+      setStudentId(normalizedId);
       setActiveSessionId(newSessionId);
 
       await fetchCompletedTests(normalizedId);
@@ -324,13 +329,14 @@ export default function App() {
     setScore(finalScore);
 
     if (selectedTestNum !== null && studentId.trim()) {
+      const normalizedId = normalizeIdentifier(studentId);
       await supabase.from('agri_new_era_attempts').insert({
-        student_identifier: studentId.trim(),
+        student_identifier: normalizedId,
         test_number: selectedTestNum,
         score: finalScore,
         total_questions: questions.length,
       });
-      clearProgressFromStorage(studentId, selectedTestNum);
+      clearProgressFromStorage(normalizedId, selectedTestNum);
       setCompletedTests((prev) =>
         prev.includes(selectedTestNum) ? prev : [...prev, selectedTestNum]
       );
@@ -363,7 +369,7 @@ export default function App() {
   };
 
   const handleReturnToDashboard = async () => {
-    const normalizedId = studentId.trim();
+    const normalizedId = normalizeIdentifier(studentId);
     if (normalizedId) {
       await fetchCompletedTests(normalizedId);
     }
