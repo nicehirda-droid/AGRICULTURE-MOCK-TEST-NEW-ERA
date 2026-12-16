@@ -23,8 +23,256 @@ interface SavedProgress {
   currentQIndex: number;
 }
 
+type ColorSuiteId = 'mango_violet' | 'mint_berry' | 'coral_teal' | 'cyan_magenta';
+
+interface SuitePalette {
+  pageBg: string;
+  surface: string;
+  surfaceAlt: string;
+  border: string;
+  text: string;
+  textMuted: string;
+  primary: string;
+  primaryHover: string;
+  primaryText: string;
+  accent: string;
+  accentSoftBg: string;
+  accentSoftText: string;
+  accentSoftBorder: string;
+  cardOpenBg: string;
+  cardOpenBorder: string;
+  cardDoneBg: string;
+  cardDoneBorder: string;
+  progressTrack: string;
+  progressFill: string;
+  shadow: string;
+}
+
+const STUDENT_FONT_FAMILY =
+  "'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+
+const COLOR_SUITES: Record<
+  ColorSuiteId,
+  { label: string; light: SuitePalette; dark: SuitePalette }
+> = {
+  mango_violet: {
+    label: 'Mango & Electric Violet',
+    light: {
+      pageBg: 'radial-gradient(circle at top left, #fff7ed 0%, #f5f3ff 52%, #ecfeff 100%)',
+      surface: '#ffffff',
+      surfaceAlt: '#faf5ff',
+      border: '#ddd6fe',
+      text: '#1e1b4b',
+      textMuted: '#4c1d95',
+      primary: 'linear-gradient(135deg, #6d28d9 0%, #ea580c 100%)',
+      primaryHover: 'linear-gradient(135deg, #5b21b6 0%, #c2410c 100%)',
+      primaryText: '#ffffff',
+      accent: '#ea580c',
+      accentSoftBg: '#ffedd5',
+      accentSoftText: '#9a3412',
+      accentSoftBorder: '#fb923c',
+      cardOpenBg: 'linear-gradient(180deg, #fff7ed 0%, #ffffff 100%)',
+      cardOpenBorder: '#fdba74',
+      cardDoneBg: '#f1f5f9',
+      cardDoneBorder: '#cbd5e1',
+      progressTrack: '#ede9fe',
+      progressFill: 'linear-gradient(90deg, #7c3aed, #f97316)',
+      shadow: '0 14px 32px -12px rgba(109, 40, 217, 0.18)',
+    },
+    dark: {
+      pageBg: 'radial-gradient(circle at top left, #1e1035 0%, #090d1a 60%, #1c1008 100%)',
+      surface: '#131126',
+      surfaceAlt: '#1e1a3a',
+      border: '#4c1d95',
+      text: '#f8fafc',
+      textMuted: '#ddd6fe',
+      primary: 'linear-gradient(135deg, #a855f7 0%, #fb923c 100%)',
+      primaryHover: 'linear-gradient(135deg, #9333ea 0%, #f97316 100%)',
+      primaryText: '#09090b',
+      accent: '#fb923c',
+      accentSoftBg: 'rgba(251, 146, 60, 0.18)',
+      accentSoftText: '#fed7aa',
+      accentSoftBorder: '#f97316',
+      cardOpenBg: 'linear-gradient(180deg, rgba(168, 85, 247, 0.14) 0%, rgba(19, 17, 38, 0.96) 100%)',
+      cardOpenBorder: '#7e22ce',
+      cardDoneBg: '#1e293b',
+      cardDoneBorder: '#475569',
+      progressTrack: '#262147',
+      progressFill: 'linear-gradient(90deg, #c084fc, #fb923c)',
+      shadow: '0 16px 36px -12px rgba(0, 0, 0, 0.65)',
+    },
+  },
+  mint_berry: {
+    label: 'Cyber Mint & Berry Punch',
+    light: {
+      pageBg: 'radial-gradient(circle at top right, #fdf2f8 0%, #ecfdf5 55%, #f0f9ff 100%)',
+      surface: '#ffffff',
+      surfaceAlt: '#f0fdf4',
+      border: '#a7f3d0',
+      text: '#064e3b',
+      textMuted: '#047857',
+      primary: 'linear-gradient(135deg, #059669 0%, #db2777 100%)',
+      primaryHover: 'linear-gradient(135deg, #047857 0%, #be185d 100%)',
+      primaryText: '#ffffff',
+      accent: '#db2777',
+      accentSoftBg: '#fce7f3',
+      accentSoftText: '#9d174d',
+      accentSoftBorder: '#f472b6',
+      cardOpenBg: 'linear-gradient(180deg, #ecfdf5 0%, #ffffff 100%)',
+      cardOpenBorder: '#6ee7b7',
+      cardDoneBg: '#f1f5f9',
+      cardDoneBorder: '#cbd5e1',
+      progressTrack: '#d1fae5',
+      progressFill: 'linear-gradient(90deg, #10b981, #ec4899)',
+      shadow: '0 14px 32px -12px rgba(5, 150, 105, 0.18)',
+    },
+    dark: {
+      pageBg: 'radial-gradient(circle at top right, #260c1d 0%, #071916 60%, #0b1320 100%)',
+      surface: '#0c1f1c',
+      surfaceAlt: '#132f2a',
+      border: '#0f766e',
+      text: '#f0fdfa',
+      textMuted: '#99f6e4',
+      primary: 'linear-gradient(135deg, #34d399 0%, #f472b6 100%)',
+      primaryHover: 'linear-gradient(135deg, #10b981 0%, #ec4899 100%)',
+      primaryText: '#041815',
+      accent: '#f472b6',
+      accentSoftBg: 'rgba(244, 114, 182, 0.18)',
+      accentSoftText: '#fbcfe8',
+      accentSoftBorder: '#ec4899',
+      cardOpenBg: 'linear-gradient(180deg, rgba(52, 211, 153, 0.14) 0%, rgba(12, 31, 28, 0.96) 100%)',
+      cardOpenBorder: '#14b8a6',
+      cardDoneBg: '#1e293b',
+      cardDoneBorder: '#475569',
+      progressTrack: '#132f2a',
+      progressFill: 'linear-gradient(90deg, #34d399, #f472b6)',
+      shadow: '0 16px 36px -12px rgba(0, 0, 0, 0.65)',
+    },
+  },
+  coral_teal: {
+    label: 'Sunset Coral & Teal',
+    light: {
+      pageBg: 'radial-gradient(circle at top left, #fff1f2 0%, #f0fdfa 55%, #fefce8 100%)',
+      surface: '#ffffff',
+      surfaceAlt: '#f0fdfa',
+      border: '#99f6e4',
+      text: '#134e4a',
+      textMuted: '#0f766e',
+      primary: 'linear-gradient(135deg, #0d9488 0%, #f43f5e 100%)',
+      primaryHover: 'linear-gradient(135deg, #0f766e 0%, #e11d48 100%)',
+      primaryText: '#ffffff',
+      accent: '#e11d48',
+      accentSoftBg: '#ffe4e6',
+      accentSoftText: '#9f1239',
+      accentSoftBorder: '#fb7185',
+      cardOpenBg: 'linear-gradient(180deg, #f0fdfa 0%, #ffffff 100%)',
+      cardOpenBorder: '#5eead4',
+      cardDoneBg: '#f1f5f9',
+      cardDoneBorder: '#cbd5e1',
+      progressTrack: '#ccfbf1',
+      progressFill: 'linear-gradient(90deg, #14b8a6, #f43f5e)',
+      shadow: '0 14px 32px -12px rgba(13, 148, 136, 0.18)',
+    },
+    dark: {
+      pageBg: 'radial-gradient(circle at top left, #280b14 0%, #07171a 60%, #171408 100%)',
+      surface: '#0b1c20',
+      surfaceAlt: '#122b31',
+      border: '#0e7490',
+      text: '#ecfeff',
+      textMuted: '#a5f3fc',
+      primary: 'linear-gradient(135deg, #2dd4bf 0%, #fb7185 100%)',
+      primaryHover: 'linear-gradient(135deg, #14b8a6 0%, #f43f5e 100%)',
+      primaryText: '#041a1d',
+      accent: '#fb7185',
+      accentSoftBg: 'rgba(251, 113, 133, 0.18)',
+      accentSoftText: '#fecdd3',
+      accentSoftBorder: '#f43f5e',
+      cardOpenBg: 'linear-gradient(180deg, rgba(45, 212, 191, 0.14) 0%, rgba(11, 28, 32, 0.96) 100%)',
+      cardOpenBorder: '#06b6d4',
+      cardDoneBg: '#1e293b',
+      cardDoneBorder: '#475569',
+      progressTrack: '#122b31',
+      progressFill: 'linear-gradient(90deg, #2dd4bf, #fb7185)',
+      shadow: '0 16px 36px -12px rgba(0, 0, 0, 0.65)',
+    },
+  },
+  cyan_magenta: {
+    label: 'Neon Cyan & Magenta',
+    light: {
+      pageBg: 'radial-gradient(circle at top right, #fae8ff 0%, #e0f2fe 55%, #f8fafc 100%)',
+      surface: '#ffffff',
+      surfaceAlt: '#f5f3ff',
+      border: '#bae6fd',
+      text: '#0c4a6e',
+      textMuted: '#0369a1',
+      primary: 'linear-gradient(135deg, #0284c7 0%, #c026d3 100%)',
+      primaryHover: 'linear-gradient(135deg, #0369a1 0%, #a21caf 100%)',
+      primaryText: '#ffffff',
+      accent: '#c026d3',
+      accentSoftBg: '#fae8ff',
+      accentSoftText: '#86198f',
+      accentSoftBorder: '#e879f9',
+      cardOpenBg: 'linear-gradient(180deg, #f0f9ff 0%, #ffffff 100%)',
+      cardOpenBorder: '#7dd3fc',
+      cardDoneBg: '#f1f5f9',
+      cardDoneBorder: '#cbd5e1',
+      progressTrack: '#e0f2fe',
+      progressFill: 'linear-gradient(90deg, #0ea5e9, #d946ef)',
+      shadow: '0 14px 32px -12px rgba(2, 132, 199, 0.18)',
+    },
+    dark: {
+      pageBg: 'radial-gradient(circle at top right, #28092c 0%, #061324 60%, #110b24 100%)',
+      surface: '#0b1528',
+      surfaceAlt: '#13223e',
+      border: '#701a75',
+      text: '#f8fafc',
+      textMuted: '#bae6fd',
+      primary: 'linear-gradient(135deg, #38bdf8 0%, #e879f9 100%)',
+      primaryHover: 'linear-gradient(135deg, #0ea5e9 0%, #d946ef 100%)',
+      primaryText: '#051324',
+      accent: '#e879f9',
+      accentSoftBg: 'rgba(232, 121, 249, 0.18)',
+      accentSoftText: '#f5d0fe',
+      accentSoftBorder: '#d946ef',
+      cardOpenBg: 'linear-gradient(180deg, rgba(56, 189, 248, 0.14) 0%, rgba(11, 21, 40, 0.96) 100%)',
+      cardOpenBorder: '#a21caf',
+      cardDoneBg: '#1e293b',
+      cardDoneBorder: '#475569',
+      progressTrack: '#13223e',
+      progressFill: 'linear-gradient(90deg, #38bdf8, #e879f9)',
+      shadow: '0 16px 36px -12px rgba(0, 0, 0, 0.65)',
+    },
+  },
+};
+
 const TOTAL_TESTS = 20;
 const PROGRESS_PREFIX = 'agri_new_era_progress_v1';
+
+const MOCK_TEST_SUBJECTS: Record<number, string> = {
+  1: 'Agronomy',
+  2: 'Agronomy',
+  3: 'Agronomy',
+  4: 'Agronomy',
+  5: 'Agronomy',
+  6: 'Agronomy',
+  7: 'Agrometeorology',
+  8: 'Agrometeorology',
+  9: 'Agrometeorology and Dryland Agriculture',
+  10: 'Agrometeorology and Dryland Agriculture',
+  11: 'Organic farming and Weed Science',
+  12: 'Organic farming and Weed Science',
+  13: 'Organic farming and Weed Science',
+  14: 'Soil science',
+  15: 'Soil science',
+  16: 'Soil science',
+  17: 'Farming system and Tillage',
+  18: 'Farming system and Tillage',
+};
+
+function getMockTestSubject(testNum: number | null): string {
+  if (testNum === null) return 'General Agriculture';
+  return MOCK_TEST_SUBJECTS[testNum] || 'General Agriculture';
+}
 
 function normalizeIdentifier(raw: string): string {
   return raw.trim().toLowerCase();
@@ -128,12 +376,15 @@ function parseOptions(rawOptions: string | string[]): string[] {
 
 export default function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [colorSuite, setColorSuite] = useState<ColorSuiteId>('mango_violet');
   const [screen, setScreen] = useState<'LOGIN' | 'DASHBOARD' | 'QUIZ' | 'RESULTS'>('LOGIN');
   const [studentId, setStudentId] = useState<string>('');
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [agreedDisclaimer, setAgreedDisclaimer] = useState<boolean>(false);
   const [loginError, setLoginError] = useState<string>('');
   const [completedTests, setCompletedTests] = useState<number[]>([]);
+  const [questionCountsByTest, setQuestionCountsByTest] = useState<Record<number, number>>({});
+  const [countsLoaded, setCountsLoaded] = useState<boolean>(false);
   const [selectedTestNum, setSelectedTestNum] = useState<number | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [currentQIndex, setCurrentQIndex] = useState<number>(0);
@@ -142,7 +393,20 @@ export default function App() {
   const [loading, setLoading] = useState<boolean>(false);
 
   const isDark = theme === 'dark';
+  const palette = COLOR_SUITES[colorSuite][isDark ? 'dark' : 'light'];
   const sessionRef = useRef<{ id: string | null; sid: string | null }>({ id: null, sid: null });
+
+  // Load Google Fonts for English + Hindi (Devanagari) student typography
+  useEffect(() => {
+    const fontHref =
+      'https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap';
+    if (!document.querySelector(`link[href="${fontHref}"]`)) {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = fontHref;
+      document.head.appendChild(link);
+    }
+  }, []);
 
   useEffect(() => {
     sessionRef.current = { id: normalizeIdentifier(studentId) || null, sid: activeSessionId };
@@ -218,6 +482,28 @@ export default function App() {
     setActiveSessionId(null);
   };
 
+  // Query exact count per test number to bypass Supabase's 1,000-row default select limit
+  const fetchQuestionCounts = async () => {
+    const testNumbers = Array.from({ length: TOTAL_TESTS }, (_, i) => i + 1);
+    const counts: Record<number, number> = {};
+
+    await Promise.all(
+      testNumbers.map(async (testNum) => {
+        const { count, error } = await supabase
+          .from('agri_new_era_questions')
+          .select('*', { count: 'exact', head: true })
+          .eq('test_number', testNum);
+
+        if (!error && typeof count === 'number') {
+          counts[testNum] = count;
+        }
+      })
+    );
+
+    setQuestionCountsByTest(counts);
+    setCountsLoaded(true);
+  };
+
   const fetchCompletedTests = async (identifier: string) => {
     const { data: attempts } = await supabase
       .from('agri_new_era_attempts')
@@ -260,7 +546,7 @@ export default function App() {
       setStudentId(normalizedId);
       setActiveSessionId(newSessionId);
 
-      await fetchCompletedTests(normalizedId);
+      await Promise.all([fetchCompletedTests(normalizedId), fetchQuestionCounts()]);
       setScreen('DASHBOARD');
     } catch {
       setLoginError('Something went wrong. Please check your internet.');
@@ -286,6 +572,8 @@ export default function App() {
     }
 
     const typedQuestions = fetchedQuestions as Question[];
+    setQuestionCountsByTest((prev) => ({ ...prev, [testNum]: typedQuestions.length }));
+
     const saved = loadSavedProgress(studentId, testNum);
     const validAnswers: Record<number, number> = {};
     for (const q of typedQuestions) {
@@ -371,7 +659,7 @@ export default function App() {
   const handleReturnToDashboard = async () => {
     const normalizedId = normalizeIdentifier(studentId);
     if (normalizedId) {
-      await fetchCompletedTests(normalizedId);
+      await Promise.all([fetchCompletedTests(normalizedId), fetchQuestionCounts()]);
     }
     setScreen('DASHBOARD');
   };
@@ -383,36 +671,208 @@ export default function App() {
   const attemptedCount = Object.keys(answersByQId).length;
   const accuracyPct =
     questions.length > 0 ? Math.round((score / questions.length) * 100) : 0;
+  const totalAvailableMcqs = Object.values(questionCountsByTest).reduce(
+    (sum, count) => sum + (typeof count === 'number' ? count : 0),
+    0
+  );
 
   return (
-    <div className="portal-shell" data-theme={theme}>
-      <div className="theme-bar">
+    <div
+      className="portal-shell"
+      data-theme={theme}
+      style={{
+        fontFamily: STUDENT_FONT_FAMILY,
+        fontSize: '16px',
+        color: palette.text,
+        background: palette.pageBg,
+        minHeight: '100vh',
+        padding: '18px 16px 36px',
+      }}
+    >
+      <div
+        className="theme-bar"
+        style={{
+          maxWidth: 820,
+          margin: '0 auto 16px',
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 10,
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 8,
+            alignItems: 'center',
+          }}
+        >
+          {(Object.keys(COLOR_SUITES) as ColorSuiteId[]).map((suiteKey) => {
+            const active = colorSuite === suiteKey;
+            const suitePrimary = COLOR_SUITES[suiteKey][isDark ? 'dark' : 'light'].primary;
+            return (
+              <button
+                key={suiteKey}
+                type="button"
+                onClick={() => setColorSuite(suiteKey)}
+                style={{
+                  padding: '8px 13px',
+                  borderRadius: 999,
+                  border: `2px solid ${active ? palette.accent : palette.border}`,
+                  background: active ? palette.accentSoftBg : palette.surface,
+                  color: active ? palette.accentSoftText : palette.text,
+                  fontFamily: STUDENT_FONT_FAMILY,
+                  fontSize: '0.84rem',
+                  fontWeight: 800,
+                  letterSpacing: '0.01em',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 7,
+                  boxShadow: active ? palette.shadow : 'none',
+                }}
+              >
+                <span
+                  style={{
+                    width: 11,
+                    height: 11,
+                    borderRadius: '50%',
+                    background: suitePrimary,
+                    display: 'inline-block',
+                    flexShrink: 0,
+                  }}
+                />
+                {COLOR_SUITES[suiteKey].label}
+              </button>
+            );
+          })}
+        </div>
+
         <button
           type="button"
           className="theme-toggle-btn"
           onClick={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
+          style={{
+            fontFamily: STUDENT_FONT_FAMILY,
+            fontSize: '0.86rem',
+            fontWeight: 800,
+            padding: '8px 14px',
+            borderRadius: 999,
+            border: `2px solid ${palette.border}`,
+            background: palette.surface,
+            color: palette.text,
+            cursor: 'pointer',
+          }}
         >
           {isDark ? '☀️ Light Mode' : '🌙 Dark Mode'}
         </button>
       </div>
 
       {loading && screen !== 'LOGIN' && (
-        <div className="portal-card" style={{ textAlign: 'center' }}>
-          <span className="badge-bilingual">Please Wait</span>
-          <h2 style={{ margin: '12px 0 0', fontSize: '1.25rem', fontWeight: 800 }}>
-            Loading data...
+        <div
+          className="portal-card"
+          style={{
+            maxWidth: 560,
+            margin: '0 auto',
+            textAlign: 'center',
+            background: palette.surface,
+            border: `2px solid ${palette.border}`,
+            borderRadius: 22,
+            padding: 28,
+            color: palette.text,
+            boxShadow: palette.shadow,
+          }}
+        >
+          <span
+            className="badge-bilingual"
+            style={{
+              background: palette.accentSoftBg,
+              color: palette.accentSoftText,
+              border: `1.5px solid ${palette.accentSoftBorder}`,
+              fontSize: '0.8rem',
+              fontWeight: 800,
+              letterSpacing: '0.06em',
+              padding: '5px 12px',
+              borderRadius: 999,
+            }}
+          >
+            PLEASE WAIT
+          </span>
+          <h2 style={{ margin: '14px 0 0', fontSize: '1.35rem', fontWeight: 800 }}>
+            Loading exam questions...
           </h2>
         </div>
       )}
 
       {!loading && screen === 'LOGIN' && (
-        <div className="portal-card">
-          <h1 className="portal-title">AGRICULTURE MOCK TEST NEW ERA</h1>
-          <div className="portal-badges">
-            <span className="badge-bilingual">HINDI / ENGLISH</span>
-            <span className="badge-tagline">CHOICE OF BRIGHT MINDS</span>
+        <div
+          className="portal-card"
+          style={{
+            maxWidth: 540,
+            margin: '0 auto',
+            background: palette.surface,
+            border: `2px solid ${palette.border}`,
+            borderRadius: 24,
+            padding: '28px 26px',
+            color: palette.text,
+            boxShadow: palette.shadow,
+          }}
+        >
+          <h1
+            className="portal-title"
+            style={{
+              color: palette.text,
+              fontSize: '1.65rem',
+              lineHeight: 1.25,
+              fontWeight: 800,
+              letterSpacing: '-0.02em',
+              margin: '0 0 12px',
+            }}
+          >
+            AGRICULTURE MOCK TEST NEW ERA
+          </h1>
+          <div className="portal-badges" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
+            <span
+              className="badge-bilingual"
+              style={{
+                background: palette.accentSoftBg,
+                color: palette.accentSoftText,
+                border: `1.5px solid ${palette.accentSoftBorder}`,
+                fontSize: '0.8rem',
+                fontWeight: 800,
+                padding: '5px 11px',
+                borderRadius: 999,
+              }}
+            >
+              HINDI / ENGLISH
+            </span>
+            <span
+              className="badge-tagline"
+              style={{
+                background: palette.surfaceAlt,
+                color: palette.accent,
+                border: `1.5px solid ${palette.border}`,
+                fontSize: '0.8rem',
+                fontWeight: 800,
+                padding: '5px 11px',
+                borderRadius: 999,
+              }}
+            >
+              CHOICE OF BRIGHT MINDS
+            </span>
           </div>
-          <p className="portal-subtitle">
+          <p
+            className="portal-subtitle"
+            style={{
+              color: palette.textMuted,
+              fontSize: '1rem',
+              lineHeight: 1.55,
+              fontWeight: 600,
+              margin: '0 0 18px',
+            }}
+          >
             Enter registered Mobile Number or Email to proceed.
           </p>
 
@@ -422,13 +882,30 @@ export default function App() {
               className="portal-input"
               placeholder="Mobile No. / Email ID"
               value={studentId}
+              style={{
+                fontFamily: STUDENT_FONT_FAMILY,
+                fontSize: '1rem',
+                fontWeight: 700,
+                background: palette.surfaceAlt,
+                color: palette.text,
+                borderColor: palette.border,
+              }}
               onChange={(e) => {
                 setStudentId(e.target.value);
                 if (loginError) setLoginError('');
               }}
             />
 
-            <label className="disclaimer-box">
+            <label
+              className="disclaimer-box"
+              style={{
+                fontSize: '0.92rem',
+                lineHeight: 1.55,
+                background: palette.surfaceAlt,
+                borderColor: palette.border,
+                color: palette.textMuted,
+              }}
+            >
               <input
                 type="checkbox"
                 checked={agreedDisclaimer}
@@ -449,11 +926,11 @@ export default function App() {
               <div
                 style={{
                   marginTop: 12,
-                  padding: '10px 12px',
-                  borderRadius: 10,
-                  background: isDark ? 'rgba(239, 68, 68, 0.18)' : '#fef2f2',
+                  padding: '11px 14px',
+                  borderRadius: 12,
+                  background: isDark ? 'rgba(239, 68, 68, 0.2)' : '#fef2f2',
                   color: isDark ? '#fca5a5' : '#b91c1c',
-                  fontSize: '0.9rem',
+                  fontSize: '0.94rem',
                   fontWeight: 800,
                 }}
               >
@@ -465,6 +942,13 @@ export default function App() {
               type="submit"
               className="btn-primary-portal"
               disabled={!studentId.trim() || !agreedDisclaimer || loading}
+              style={{
+                fontFamily: STUDENT_FONT_FAMILY,
+                fontSize: '1.02rem',
+                fontWeight: 800,
+                background: palette.primary,
+                color: palette.primaryText,
+              }}
             >
               {loading ? 'Verifying...' : 'Enter Dashboard'}
             </button>
@@ -473,32 +957,59 @@ export default function App() {
       )}
 
       {!loading && screen === 'DASHBOARD' && (
-        <div className="portal-card" style={{ maxWidth: 780 }}>
+        <div
+          className="portal-card"
+          style={{
+            maxWidth: 820,
+            margin: '0 auto',
+            background: palette.surface,
+            border: `2px solid ${palette.border}`,
+            borderRadius: 24,
+            padding: '26px 24px',
+            color: palette.text,
+            boxShadow: palette.shadow,
+          }}
+        >
           <div
             style={{
               display: 'flex',
               flexWrap: 'wrap',
               justifyContent: 'space-between',
               alignItems: 'center',
-              gap: 12,
-              marginBottom: 18,
-              paddingBottom: 14,
-              borderBottom: `1.5px solid ${isDark ? '#334155' : '#cbd5e1'}`,
+              gap: 14,
+              marginBottom: 20,
+              paddingBottom: 16,
+              borderBottom: `2px solid ${palette.border}`,
             }}
           >
             <div>
-              <h2 style={{ margin: 0, fontSize: '1.4rem', fontWeight: 800 }}>
+              <h2
+                style={{
+                  margin: 0,
+                  fontSize: '1.5rem',
+                  fontWeight: 800,
+                  letterSpacing: '-0.02em',
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
                 Welcome, {studentId}
               </h2>
               <p
                 style={{
-                  margin: '4px 0 0',
-                  color: isDark ? '#cbd5e1' : '#334155',
-                  fontSize: '0.92rem',
-                  fontWeight: 700,
+                  margin: '5px 0 0',
+                  color: palette.textMuted,
+                  fontSize: '0.98rem',
+                  lineHeight: 1.5,
+                  fontWeight: 600,
+                  fontVariantNumeric: 'tabular-nums',
                 }}
               >
-                Select any Mock Test series to begin. Each test contains 50 exam-level MCQs.
+                Select any Mock Test series to begin. Each card shows its actual MCQ count.{' '}
+                {countsLoaded && (
+                  <strong style={{ color: palette.text, fontWeight: 800 }}>
+                    Total MCQs: {totalAvailableMcqs}
+                  </strong>
+                )}
               </p>
             </div>
             <button
@@ -508,11 +1019,13 @@ export default function App() {
                 setScreen('LOGIN');
               }}
               style={{
-                padding: '9px 15px',
-                borderRadius: 10,
-                border: `1.5px solid ${isDark ? '#475569' : '#94a3b8'}`,
-                background: isDark ? '#1e293b' : '#f1f5f9',
-                color: isDark ? '#f8fafc' : '#090d16',
+                fontFamily: STUDENT_FONT_FAMILY,
+                padding: '10px 16px',
+                borderRadius: 12,
+                border: `1.5px solid ${palette.border}`,
+                background: palette.surfaceAlt,
+                color: palette.text,
+                fontSize: '0.9rem',
                 fontWeight: 800,
                 cursor: 'pointer',
               }}
@@ -524,57 +1037,98 @@ export default function App() {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))',
-              gap: 14,
+              gridTemplateColumns: 'repeat(auto-fill, minmax(178px, 1fr))',
+              gap: 15,
             }}
           >
             {Array.from({ length: TOTAL_TESTS }, (_, i) => i + 1).map((testNum) => {
               const isDone = completedTests.includes(testNum);
               const savedForTest = !isDone ? loadSavedProgress(studentId, testNum) : null;
               const savedCount = savedForTest ? Object.keys(savedForTest.answers).length : 0;
+              const subjectName = getMockTestSubject(testNum);
+              const actualMcqCount = questionCountsByTest[testNum] ?? 0;
 
               return (
                 <div
                   key={testNum}
                   style={{
                     padding: 16,
-                    borderRadius: 16,
+                    borderRadius: 18,
                     border: isDone
-                      ? `1.5px solid ${isDark ? '#475569' : '#94a3b8'}`
-                      : `1.5px solid ${isDark ? '#166534' : '#86efac'}`,
-                    background: isDone
-                      ? isDark
-                        ? '#1e293b'
-                        : '#e2e8f0'
-                      : isDark
-                      ? '#0f2419'
-                      : '#f0fdf4',
+                      ? `1.5px solid ${palette.cardDoneBorder}`
+                      : `2px solid ${palette.cardOpenBorder}`,
+                    background: isDone ? palette.cardDoneBg : palette.cardOpenBg,
                     display: 'flex',
                     flexDirection: 'column',
                     justifyContent: 'space-between',
-                    gap: 10,
+                    gap: 12,
                   }}
                 >
                   <div>
-                    <span className={isDone ? 'badge-tagline' : 'badge-bilingual'}>
-                      Test {testNum}
+                    <span
+                      className={isDone ? 'badge-tagline' : 'badge-bilingual'}
+                      style={
+                        isDone
+                          ? {
+                              background: palette.surfaceAlt,
+                              color: palette.textMuted,
+                              border: `1px solid ${palette.border}`,
+                              fontSize: '0.75rem',
+                              fontWeight: 800,
+                              padding: '4px 9px',
+                              borderRadius: 999,
+                            }
+                          : {
+                              background: palette.accentSoftBg,
+                              color: palette.accentSoftText,
+                              border: `1.5px solid ${palette.accentSoftBorder}`,
+                              fontSize: '0.75rem',
+                              fontWeight: 800,
+                              padding: '4px 9px',
+                              borderRadius: 999,
+                            }
+                      }
+                    >
+                      TEST {testNum}
                     </span>
-                    <h3 style={{ margin: '10px 0 4px', fontSize: '1.05rem', fontWeight: 800 }}>
+                    <h3
+                      style={{
+                        margin: '10px 0 4px',
+                        fontSize: '1.1rem',
+                        fontWeight: 800,
+                        color: palette.text,
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
                       Mock Test {testNum}
                     </h3>
+                    <div
+                      style={{
+                        margin: '0 0 6px',
+                        fontSize: '0.9rem',
+                        fontWeight: 800,
+                        lineHeight: 1.35,
+                        color: palette.accent,
+                      }}
+                    >
+                      {subjectName}
+                    </div>
                     <p
                       style={{
                         margin: 0,
-                        fontSize: '0.82rem',
+                        fontSize: '0.84rem',
                         fontWeight: 700,
-                        color: isDark ? '#cbd5e1' : '#334155',
+                        color: palette.textMuted,
+                        fontVariantNumeric: 'tabular-nums',
                       }}
                     >
                       {isDone
-                        ? 'Attempted'
+                        ? `Attempted • ${actualMcqCount} MCQs`
+                        : !countsLoaded
+                        ? 'Counting MCQs • Bilingual'
                         : savedCount > 0
-                        ? `Saved: ${savedCount} / 50`
-                        : '50 MCQs • Bilingual'}
+                        ? `Saved: ${savedCount} / ${actualMcqCount} MCQs`
+                        : `${actualMcqCount} MCQs • Bilingual`}
                     </p>
                   </div>
 
@@ -583,7 +1137,16 @@ export default function App() {
                     disabled={isDone || loading}
                     onClick={() => startTest(testNum)}
                     className="btn-primary-portal"
-                    style={{ marginTop: 0, padding: '9px 12px', fontSize: '0.9rem' }}
+                    style={{
+                      fontFamily: STUDENT_FONT_FAMILY,
+                      marginTop: 0,
+                      padding: '10px 12px',
+                      fontSize: '0.94rem',
+                      fontWeight: 800,
+                      borderRadius: 12,
+                      background: isDone ? palette.border : palette.primary,
+                      color: isDone ? palette.textMuted : palette.primaryText,
+                    }}
                   >
                     {isDone ? 'Attempted' : savedCount > 0 ? 'Resume Test' : 'Start Test'}
                   </button>
@@ -595,19 +1158,36 @@ export default function App() {
       )}
 
       {!loading && screen === 'QUIZ' && currentQuestion && (
-        <div className="portal-card" style={{ maxWidth: 680 }}>
+        <div
+          className="portal-card"
+          style={{
+            maxWidth: 720,
+            margin: '0 auto',
+            background: palette.surface,
+            border: `2px solid ${palette.border}`,
+            borderRadius: 24,
+            padding: '26px 24px',
+            color: palette.text,
+            boxShadow: palette.shadow,
+          }}
+        >
           <div
             style={{
               display: 'flex',
+              flexWrap: 'wrap',
               justifyContent: 'space-between',
               alignItems: 'center',
+              gap: 8,
               marginBottom: 14,
-              fontSize: '0.9rem',
+              fontSize: '0.92rem',
               fontWeight: 800,
-              color: isDark ? '#86efac' : '#15803d',
+              color: palette.accent,
+              fontVariantNumeric: 'tabular-nums',
             }}
           >
-            <span>Mock Test: {selectedTestNum}</span>
+            <span>
+              Mock Test {selectedTestNum} — {getMockTestSubject(selectedTestNum)}
+            </span>
             <span>
               Question {currentQIndex + 1} / {questions.length} • Saved: {attemptedCount}
             </span>
@@ -615,18 +1195,18 @@ export default function App() {
 
           <div
             style={{
-              height: 8,
-              background: isDark ? '#1e293b' : '#cbd5e1',
+              height: 10,
+              background: palette.progressTrack,
               borderRadius: 999,
               overflow: 'hidden',
-              marginBottom: 20,
+              marginBottom: 22,
             }}
           >
             <div
               style={{
                 height: '100%',
                 width: `${((currentQIndex + 1) / questions.length) * 100}%`,
-                background: 'linear-gradient(90deg, #15803d, #22c55e)',
+                background: palette.progressFill,
                 transition: 'width 0.25s ease',
               }}
             />
@@ -634,23 +1214,24 @@ export default function App() {
 
           <h2
             style={{
-              margin: '0 0 18px',
-              fontSize: '1.16rem',
-              lineHeight: 1.6,
+              margin: '0 0 20px',
+              fontSize: '1.2rem',
+              lineHeight: 1.65,
               fontWeight: 800,
+              color: palette.text,
             }}
           >
             {currentQuestion.question_text}
           </h2>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
             {currentOptions.map((option, idx) => {
               const isSelected = selectedOption === idx;
               const isCorrect = idx === currentQuestion.correct_index;
 
-              let bg = isDark ? '#1e293b' : '#f8fafc';
-              let border = isDark ? '#475569' : '#94a3b8';
-              let color = isDark ? '#f8fafc' : '#090d16';
+              let bg = palette.surfaceAlt;
+              let border = palette.border;
+              let color = palette.text;
 
               if (isAnswered) {
                 if (isCorrect) {
@@ -672,18 +1253,19 @@ export default function App() {
                   onClick={() => handleOptionClick(idx)}
                   style={{
                     textAlign: 'left',
-                    padding: '13px 15px',
-                    borderRadius: 12,
-                    border: `1.5px solid ${border}`,
+                    padding: '14px 16px',
+                    borderRadius: 14,
+                    border: `2px solid ${border}`,
                     background: bg,
                     color,
-                    fontSize: '0.98rem',
+                    fontSize: '1.02rem',
+                    lineHeight: 1.55,
                     fontWeight: 700,
-                    fontFamily: 'inherit',
+                    fontFamily: STUDENT_FONT_FAMILY,
                     cursor: isAnswered ? 'default' : 'pointer',
                   }}
                 >
-                  <strong style={{ marginRight: 8, fontWeight: 800 }}>
+                  <strong style={{ marginRight: 10, fontWeight: 800 }}>
                     {String.fromCharCode(65 + idx)}.
                   </strong>
                   {option}
@@ -695,14 +1277,15 @@ export default function App() {
           {isAnswered && (
             <div
               style={{
-                marginTop: 18,
-                padding: 15,
-                borderRadius: 12,
-                background: isDark ? 'rgba(251, 191, 36, 0.14)' : '#fef3c7',
-                border: `1.5px solid ${isDark ? '#d97706' : '#f59e0b'}`,
-                fontSize: '0.92rem',
+                marginTop: 20,
+                padding: '16px 18px',
+                borderRadius: 14,
+                background: palette.accentSoftBg,
+                border: `2px solid ${palette.accentSoftBorder}`,
+                fontSize: '0.98rem',
+                lineHeight: 1.6,
                 fontWeight: 700,
-                color: isDark ? '#fde68a' : '#451a03',
+                color: palette.accentSoftText,
               }}
             >
               <strong style={{ fontWeight: 800 }}>System Verified Explanation:</strong>{' '}
@@ -714,7 +1297,7 @@ export default function App() {
             style={{
               display: 'flex',
               gap: 12,
-              marginTop: 18,
+              marginTop: 20,
             }}
           >
             <button
@@ -722,12 +1305,14 @@ export default function App() {
               onClick={handleBackQuestion}
               disabled={currentQIndex === 0}
               style={{
+                fontFamily: STUDENT_FONT_FAMILY,
                 flex: 1,
-                padding: '12px 16px',
+                padding: '13px 16px',
                 borderRadius: 12,
-                border: `1.5px solid ${isDark ? '#475569' : '#94a3b8'}`,
-                background: isDark ? '#1e293b' : '#f1f5f9',
-                color: isDark ? '#f8fafc' : '#090d16',
+                border: `2px solid ${palette.border}`,
+                background: palette.surfaceAlt,
+                color: palette.text,
+                fontSize: '0.98rem',
                 fontWeight: 800,
                 cursor: currentQIndex === 0 ? 'not-allowed' : 'pointer',
                 opacity: currentQIndex === 0 ? 0.5 : 1,
@@ -740,7 +1325,17 @@ export default function App() {
               type="button"
               onClick={handleNextOrSubmit}
               className="btn-primary-portal"
-              style={{ flex: 2, marginTop: 0 }}
+              style={{
+                fontFamily: STUDENT_FONT_FAMILY,
+                flex: 2,
+                marginTop: 0,
+                padding: '13px 18px',
+                fontSize: '1rem',
+                fontWeight: 800,
+                borderRadius: 12,
+                background: palette.primary,
+                color: palette.primaryText,
+              }}
             >
               {currentQIndex === questions.length - 1
                 ? 'Submit Entire Test'
@@ -751,17 +1346,54 @@ export default function App() {
       )}
 
       {!loading && screen === 'RESULTS' && (
-        <div className="portal-card" style={{ textAlign: 'center' }}>
-          <span className="badge-bilingual">Test Completed</span>
-          <h2 style={{ margin: '14px 0 8px', fontSize: '1.55rem', fontWeight: 800 }}>
+        <div
+          className="portal-card"
+          style={{
+            maxWidth: 560,
+            margin: '0 auto',
+            textAlign: 'center',
+            background: palette.surface,
+            border: `2px solid ${palette.border}`,
+            borderRadius: 24,
+            padding: '28px 24px',
+            color: palette.text,
+            boxShadow: palette.shadow,
+          }}
+        >
+          <span
+            className="badge-bilingual"
+            style={{
+              background: palette.accentSoftBg,
+              color: palette.accentSoftText,
+              border: `1.5px solid ${palette.accentSoftBorder}`,
+              fontSize: '0.8rem',
+              fontWeight: 800,
+              padding: '5px 12px',
+              borderRadius: 999,
+            }}
+          >
+            TEST COMPLETED
+          </span>
+          <h2 style={{ margin: '14px 0 8px', fontSize: '1.6rem', fontWeight: 800 }}>
             Your score has been registered securely.
           </h2>
+          <p
+            style={{
+              margin: '0 0 8px',
+              fontSize: '1.02rem',
+              fontWeight: 800,
+              color: palette.accent,
+            }}
+          >
+            Mock Test {selectedTestNum} — {getMockTestSubject(selectedTestNum)}
+          </p>
           <div
             style={{
-              fontSize: '2.6rem',
+              fontSize: '2.8rem',
               fontWeight: 800,
               margin: '16px 0 6px',
-              color: accuracyPct >= 50 ? (isDark ? '#4ade80' : '#15803d') : '#ef4444',
+              color: palette.text,
+              fontVariantNumeric: 'tabular-nums',
             }}
           >
             {score} / {questions.length}
@@ -769,8 +1401,10 @@ export default function App() {
           <p
             style={{
               margin: '0 0 14px',
-              color: isDark ? '#e2e8f0' : '#1e293b',
+              color: palette.textMuted,
+              fontSize: '1.02rem',
               fontWeight: 800,
+              fontVariantNumeric: 'tabular-nums',
             }}
           >
             Accuracy Rate: {accuracyPct}%
@@ -779,17 +1413,17 @@ export default function App() {
           <div
             style={{
               width: '100%',
-              background: isDark ? '#1e293b' : '#cbd5e1',
+              background: palette.progressTrack,
               borderRadius: 999,
               height: 12,
               overflow: 'hidden',
-              marginBottom: 20,
+              marginBottom: 22,
             }}
           >
             <div
               style={{
                 width: `${accuracyPct}%`,
-                background: accuracyPct >= 50 ? '#16a34a' : '#dc2626',
+                background: accuracyPct >= 50 ? palette.progressFill : '#dc2626',
                 height: '100%',
                 transition: 'width 0.3s ease',
               }}
@@ -800,6 +1434,14 @@ export default function App() {
             type="button"
             onClick={handleReturnToDashboard}
             className="btn-primary-portal"
+            style={{
+              fontFamily: STUDENT_FONT_FAMILY,
+              fontSize: '1rem',
+              fontWeight: 800,
+              borderRadius: 12,
+              background: palette.primary,
+              color: palette.primaryText,
+            }}
           >
             Return to Dashboard
           </button>
