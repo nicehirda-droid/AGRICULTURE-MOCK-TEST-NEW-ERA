@@ -245,7 +245,7 @@ const COLOR_SUITES: Record<
   },
 };
 
-const TOTAL_TESTS = 20;
+const TOTAL_TESTS = 40;
 const PROGRESS_PREFIX = 'agri_new_era_progress_v1';
 const MAX_CAPTURE_STRIKES = 3;
 const RESUME_COOLDOWN_MS = 1800;
@@ -269,6 +269,8 @@ const MOCK_TEST_SUBJECTS: Record<number, string> = {
   16: 'Soil science',
   17: 'Farming system and Tillage',
   18: 'Farming system and Tillage',
+  19: 'Breeding and Livestock Breeds',
+  20: 'Animal Health and Pharmacology',
 };
 
 function getMockTestSubject(testNum: number | null): string {
