@@ -686,66 +686,63 @@ export default function App() {
         color: palette.text,
         background: palette.pageBg,
         minHeight: '100vh',
-        padding: '18px 16px 36px',
+        padding: '14px 12px 36px',
       }}
     >
       <div
         className="theme-bar"
         style={{
           maxWidth: 820,
-          margin: '0 auto 16px',
+          margin: '0 auto 14px',
           display: 'flex',
-          flexWrap: 'wrap',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: 10,
+          gap: 8,
         }}
       >
         <div
+          role="group"
+          aria-label="Color theme swatches"
           style={{
             display: 'flex',
-            flexWrap: 'wrap',
-            gap: 8,
             alignItems: 'center',
+            gap: 8,
+            padding: '5px 9px',
+            borderRadius: 999,
+            background: palette.surface,
+            border: `1.5px solid ${palette.border}`,
           }}
         >
           {(Object.keys(COLOR_SUITES) as ColorSuiteId[]).map((suiteKey) => {
             const active = colorSuite === suiteKey;
+            const suiteLabel = COLOR_SUITES[suiteKey].label;
             const suitePrimary = COLOR_SUITES[suiteKey][isDark ? 'dark' : 'light'].primary;
             return (
               <button
                 key={suiteKey}
                 type="button"
+                title={suiteLabel}
+                aria-label={suiteLabel}
+                aria-pressed={active}
                 onClick={() => setColorSuite(suiteKey)}
                 style={{
-                  padding: '8px 13px',
-                  borderRadius: 999,
-                  border: `2px solid ${active ? palette.accent : palette.border}`,
-                  background: active ? palette.accentSoftBg : palette.surface,
-                  color: active ? palette.accentSoftText : palette.text,
-                  fontFamily: STUDENT_FONT_FAMILY,
-                  fontSize: '0.84rem',
-                  fontWeight: 800,
-                  letterSpacing: '0.01em',
+                  width: 24,
+                  height: 24,
+                  padding: 0,
+                  borderRadius: '50%',
+                  border: active
+                    ? `2.5px solid ${palette.text}`
+                    : `1.5px solid ${palette.border}`,
+                  background: suitePrimary,
                   cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 7,
-                  boxShadow: active ? palette.shadow : 'none',
+                  flexShrink: 0,
+                  boxShadow: active
+                    ? `0 0 0 2px ${palette.surface}, 0 0 0 4px ${palette.accent}`
+                    : 'none',
+                  transform: active ? 'scale(1.06)' : 'scale(1)',
+                  transition: 'transform 0.15s ease, box-shadow 0.15s ease',
                 }}
-              >
-                <span
-                  style={{
-                    width: 11,
-                    height: 11,
-                    borderRadius: '50%',
-                    background: suitePrimary,
-                    display: 'inline-block',
-                    flexShrink: 0,
-                  }}
-                />
-                {COLOR_SUITES[suiteKey].label}
-              </button>
+              />
             );
           })}
         </div>
@@ -753,20 +750,23 @@ export default function App() {
         <button
           type="button"
           className="theme-toggle-btn"
+          aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
           onClick={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
           style={{
             fontFamily: STUDENT_FONT_FAMILY,
-            fontSize: '0.86rem',
+            fontSize: '0.82rem',
             fontWeight: 800,
-            padding: '8px 14px',
+            padding: '7px 12px',
             borderRadius: 999,
-            border: `2px solid ${palette.border}`,
+            border: `1.5px solid ${palette.border}`,
             background: palette.surface,
             color: palette.text,
             cursor: 'pointer',
+            whiteSpace: 'nowrap',
+            flexShrink: 0,
           }}
         >
-          {isDark ? '☀️ Light Mode' : '🌙 Dark Mode'}
+          {isDark ? '☀️ Light' : '🌙 Dark'}
         </button>
       </div>
 
@@ -824,16 +824,55 @@ export default function App() {
             className="portal-title"
             style={{
               color: palette.text,
-              fontSize: '1.65rem',
-              lineHeight: 1.25,
               fontWeight: 800,
               letterSpacing: '-0.02em',
               margin: '0 0 12px',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              textAlign: 'center',
+              gap: 2,
             }}
           >
-            AGRICULTURE MOCK TEST NEW ERA
+            <span style={{ fontSize: '1.75rem', lineHeight: 1.05 }}>AGRICULTURE</span>
+            <span
+              style={{
+                fontSize: '1.05rem',
+                lineHeight: 1.25,
+                letterSpacing: '0.06em',
+                color: palette.accent,
+              }}
+            >
+              MOCK TEST NEW ERA
+            </span>
+            <span
+              style={{
+                alignSelf: 'center',
+                marginTop: 6,
+                padding: '4px 12px',
+                borderRadius: 999,
+                fontSize: '0.92rem',
+                lineHeight: 1.25,
+                fontWeight: 800,
+                letterSpacing: '0.02em',
+                background: isDark ? '#f8fafc' : '#0f172a',
+                color: isDark ? '#0f172a' : '#ffffff',
+                border: `1.5px solid ${palette.accent}`,
+              }}
+            >
+              कृषि विज्ञान
+            </span>
           </h1>
-          <div className="portal-badges" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
+          <div
+            className="portal-badges"
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              justifyContent: 'center',
+              gap: 8,
+              marginBottom: 14,
+            }}
+          >
             <span
               className="badge-bilingual"
               style={{
@@ -846,7 +885,7 @@ export default function App() {
                 borderRadius: 999,
               }}
             >
-              HINDI / ENGLISH
+              हिन्दी / ENGLISH
             </span>
             <span
               className="badge-tagline"
@@ -871,6 +910,7 @@ export default function App() {
               lineHeight: 1.55,
               fontWeight: 600,
               margin: '0 0 18px',
+              textAlign: 'center',
             }}
           >
             Enter registered Mobile Number or Email to proceed.
@@ -899,8 +939,9 @@ export default function App() {
             <label
               className="disclaimer-box"
               style={{
-                fontSize: '0.92rem',
-                lineHeight: 1.55,
+                fontSize: '10px', // ~7.5 pt MS Word size
+                lineHeight: 1.4,
+                padding: '9px 11px',
                 background: palette.surfaceAlt,
                 borderColor: palette.border,
                 color: palette.textMuted,
