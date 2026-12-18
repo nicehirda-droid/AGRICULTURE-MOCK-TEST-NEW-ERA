@@ -415,7 +415,7 @@ export default function App() {
     studentId: string;
   }>({ questions: [], answers: {}, testNum: null, studentId: '' });
 
-  // Load Google Fonts for English + Hindi (Devanagari) student typography
+  // Load Google Fonts + floating watermark animation CSS once
   useEffect(() => {
     const fontHref =
       'https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap';
@@ -424,6 +424,20 @@ export default function App() {
       link.rel = 'stylesheet';
       link.href = fontHref;
       document.head.appendChild(link);
+    }
+
+    const styleId = 'agri-float-watermark-style';
+    if (!document.getElementById(styleId)) {
+      const style = document.createElement('style');
+      style.id = styleId;
+      style.textContent = `
+        @keyframes agriWatermarkFloat {
+          0%   { transform: translate3d(-6%, -6%, 0) rotate(-14deg); }
+          50%  { transform: translate3d(6%, 5%, 0) rotate(-14deg); }
+          100% { transform: translate3d(-6%, -6%, 0) rotate(-14deg); }
+        }
+      `;
+      document.head.appendChild(style);
     }
   }, []);
 
@@ -661,7 +675,6 @@ export default function App() {
     setActiveSessionId(null);
   };
 
-  // Query exact count per test number to bypass Supabase's 1,000-row default select limit
   const fetchQuestionCounts = async () => {
     const testNumbers = Array.from({ length: TOTAL_TESTS }, (_, i) => i + 1);
     const counts: Record<number, number> = {};
@@ -718,7 +731,6 @@ export default function App() {
         return;
       }
 
-      // Condition 2: Claim a fresh session ID in Supabase so any earlier session with this ID is logged out
       const newSessionId = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
       await claimRemoteSession(normalizedId, newSessionId);
 
@@ -1367,6 +1379,7 @@ export default function App() {
           onDragStart={(e) => e.preventDefault()}
           style={{
             position: 'relative',
+            isolation: 'isolate',
             overflow: 'hidden',
             maxWidth: 720,
             margin: '0 auto',
@@ -1381,32 +1394,41 @@ export default function App() {
             WebkitTouchCallout: 'none',
           }}
         >
-          {/* Tiled student watermark for leak traceability */}
+          {/* Multi-row drifting 11px user ID watermark behind quiz content */}
           <div
             aria-hidden="true"
             style={{
               position: 'absolute',
-              inset: '-25%',
+              inset: 0,
               pointerEvents: 'none',
-              zIndex: 2,
-              display: 'grid',
-              gridTemplateColumns: 'repeat(3, minmax(170px, 1fr))',
-              gap: 28,
-              alignItems: 'center',
-              justifyItems: 'center',
-              transform: 'rotate(-22deg)',
-              opacity: isDark ? 0.08 : 0.06,
-              fontSize: '0.78rem',
-              fontWeight: 800,
-              letterSpacing: '0.06em',
-              color: palette.text,
+              overflow: 'hidden',
+              zIndex: 1,
             }}
           >
-            {Array.from({ length: 12 }, (_, idx) => (
-              <span key={idx} style={{ whiteSpace: 'nowrap' }}>
-                {watermarkLabel}
-              </span>
-            ))}
+            <div
+              style={{
+                position: 'absolute',
+                inset: '-28%',
+                display: 'grid',
+                gridTemplateColumns: 'repeat(3, minmax(180px, 1fr))',
+                gap: '26px 22px',
+                alignContent: 'space-evenly',
+                justifyItems: 'center',
+                fontSize: '11px',
+                fontWeight: 800,
+                letterSpacing: '0.07em',
+                color: palette.text,
+                opacity: isDark ? 0.14 : 0.1,
+                animation: 'agriWatermarkFloat 16s ease-in-out infinite',
+                willChange: 'transform',
+              }}
+            >
+              {Array.from({ length: 18 }, (_, idx) => (
+                <span key={idx} style={{ whiteSpace: 'nowrap' }}>
+                  {watermarkLabel}
+                </span>
+              ))}
+            </div>
           </div>
 
           {/* Blur/shield curtain on focus loss or capture shortcut */}
@@ -1417,7 +1439,7 @@ export default function App() {
               style={{
                 position: 'absolute',
                 inset: 0,
-                zIndex: 15,
+                zIndex: 20,
                 backdropFilter: 'blur(18px)',
                 WebkitBackdropFilter: 'blur(18px)',
                 background: 'rgba(9, 13, 26, 0.92)',
@@ -1471,7 +1493,8 @@ export default function App() {
             </div>
           )}
 
-          <div style={{ position: 'relative', zIndex: 3 }}>
+          {/* Keep quiz content above watermark (zIndex: 2) */}
+          <div style={{ position: 'relative', zIndex: 2 }}>
             <div
               style={{
                 display: 'flex',
