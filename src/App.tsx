@@ -465,7 +465,6 @@ export default function App() {
     setLoginError(message);
   };
 
-  // Condition 1: Release remote session on page refresh / tab hide so reloads always start logged out
   useEffect(() => {
     const handlePageHide = () => {
       const { id, sid } = sessionRef.current;
@@ -484,7 +483,6 @@ export default function App() {
     };
   }, []);
 
-  // Condition 3: Automatically log out the earlier session if another session logs in with the same ID
   useEffect(() => {
     const normalizedId = normalizeIdentifier(studentId);
     if (!normalizedId || !activeSessionId || screen === 'LOGIN') return;
@@ -553,7 +551,6 @@ export default function App() {
     setScreen('RESULTS');
   };
 
-  // Anti-screen-capture deterrence when a logged-in user is inside QUIZ
   useEffect(() => {
     if (screen !== 'QUIZ' || !activeSessionId) {
       setPrivacyShield(false);
@@ -1418,7 +1415,7 @@ export default function App() {
                 fontWeight: 800,
                 letterSpacing: '0.07em',
                 color: palette.text,
-                opacity: isDark ? 0.24 : 0.18,
+                opacity: isDark ? 0.28 : 0.22,
                 animation: 'agriWatermarkFloat 16s ease-in-out infinite',
                 willChange: 'transform',
               }}
@@ -1431,7 +1428,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* Blur/shield curtain on focus loss or capture shortcut */}
           {privacyShield && (
             <div
               role="alertdialog"
@@ -1493,7 +1489,6 @@ export default function App() {
             </div>
           )}
 
-          {/* Keep quiz content above watermark (zIndex: 2) */}
           <div style={{ position: 'relative', zIndex: 2 }}>
             <div
               style={{
@@ -1513,7 +1508,7 @@ export default function App() {
                 Mock Test {selectedTestNum} — {getMockTestSubject(selectedTestNum)}
               </span>
               <span>
-                Question {currentQIndex + 1} / {questions.length} • Saved: {attemptedCount}
+                ID: {studentId || 'STUDENT'} • Q {currentQIndex + 1}/{questions.length}
               </span>
             </div>
 
