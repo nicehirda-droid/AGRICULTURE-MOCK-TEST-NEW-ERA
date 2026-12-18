@@ -432,9 +432,9 @@ export default function App() {
       style.id = styleId;
       style.textContent = `
         @keyframes agriWatermarkFloat {
-          0%   { transform: translate3d(-6%, -6%, 0) rotate(-14deg); }
-          50%  { transform: translate3d(6%, 5%, 0) rotate(-14deg); }
-          100% { transform: translate3d(-6%, -6%, 0) rotate(-14deg); }
+          0%   { transform: translate3d(-5%, -4%, 0) rotate(-15deg); }
+          50%  { transform: translate3d(5%, 4%, 0) rotate(-15deg); }
+          100% { transform: translate3d(-5%, -4%, 0) rotate(-15deg); }
         }
       `;
       document.head.appendChild(style);
@@ -1408,22 +1408,22 @@ export default function App() {
             <div
               style={{
                 position: 'absolute',
-                inset: '-28%',
+                inset: '-30%',
                 display: 'grid',
                 gridTemplateColumns: 'repeat(3, minmax(180px, 1fr))',
-                gap: '26px 22px',
+                gap: '24px 20px',
                 alignContent: 'space-evenly',
                 justifyItems: 'center',
                 fontSize: '11px',
                 fontWeight: 800,
                 letterSpacing: '0.07em',
                 color: palette.text,
-                opacity: isDark ? 0.14 : 0.1,
+                opacity: isDark ? 0.24 : 0.18,
                 animation: 'agriWatermarkFloat 16s ease-in-out infinite',
                 willChange: 'transform',
               }}
             >
-              {Array.from({ length: 18 }, (_, idx) => (
+              {Array.from({ length: 24 }, (_, idx) => (
                 <span key={idx} style={{ whiteSpace: 'nowrap' }}>
                   {watermarkLabel}
                 </span>
