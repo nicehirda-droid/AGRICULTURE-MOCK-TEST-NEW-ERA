@@ -247,6 +247,8 @@ const COLOR_SUITES: Record<
 
 const TOTAL_TESTS = 20;
 const PROGRESS_PREFIX = 'agri_new_era_progress_v1';
+const MAX_CAPTURE_STRIKES = 3;
+const RESUME_COOLDOWN_MS = 1800;
 
 const MOCK_TEST_SUBJECTS: Record<number, string> = {
   1: 'Agronomy',
@@ -396,6 +398,7 @@ export default function App() {
   const [privacyShield, setPrivacyShield] = useState<boolean>(false);
   const [captureStrikes, setCaptureStrikes] = useState<number>(0);
   const [captureReason, setCaptureReason] = useState<string>('');
+  const [resumeReadyAt, setResumeReadyAt] = useState<number>(0);
   const [watermarkStamp, setWatermarkStamp] = useState<string>(() =>
     new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
   );
@@ -404,6 +407,13 @@ export default function App() {
   const palette = COLOR_SUITES[colorSuite][isDark ? 'dark' : 'light'];
   const sessionRef = useRef<{ id: string | null; sid: string | null }>({ id: null, sid: null });
   const lastStrikeAtRef = useRef<number>(0);
+  const submittedRef = useRef<boolean>(false);
+  const quizStateRef = useRef<{
+    questions: Question[];
+    answers: Record<number, number>;
+    testNum: number | null;
+    studentId: string;
+  }>({ questions: [], answers: {}, testNum: null, studentId: '' });
 
   // Load Google Fonts for English + Hindi (Devanagari) student typography
   useEffect(() => {
@@ -420,6 +430,15 @@ export default function App() {
   useEffect(() => {
     sessionRef.current = { id: normalizeIdentifier(studentId) || null, sid: activeSessionId };
   }, [studentId, activeSessionId]);
+
+  useEffect(() => {
+    quizStateRef.current = {
+      questions,
+      answers: answersByQId,
+      testNum: selectedTestNum,
+      studentId,
+    };
+  }, [questions, answersByQId, selectedTestNum, studentId]);
 
   const forceLogoutSession = (message: string) => {
     setActiveSessionId(null);
@@ -484,6 +503,42 @@ export default function App() {
     };
   }, [studentId, activeSessionId, screen]);
 
+  const calculateScoreFromAnswers = (
+    questionList: Question[],
+    answerMap: Record<number, number>
+  ): number => {
+    return questionList.reduce((acc, q) => {
+      return answerMap[q.id] === q.correct_index ? acc + 1 : acc;
+    }, 0);
+  };
+
+  const commitAttemptOnce = async (
+    questionList: Question[],
+    answerMap: Record<number, number>,
+    testNum: number | null,
+    rawStudentId: string
+  ) => {
+    if (submittedRef.current) return;
+    submittedRef.current = true;
+
+    const finalScore = calculateScoreFromAnswers(questionList, answerMap);
+    setScore(finalScore);
+
+    if (testNum !== null && rawStudentId.trim()) {
+      const normalizedId = normalizeIdentifier(rawStudentId);
+      await supabase.from('agri_new_era_attempts').insert({
+        student_identifier: normalizedId,
+        test_number: testNum,
+        score: finalScore,
+        total_questions: questionList.length,
+      });
+      clearProgressFromStorage(normalizedId, testNum);
+      setCompletedTests((prev) => (prev.includes(testNum) ? prev : [...prev, testNum]));
+    }
+    setPrivacyShield(false);
+    setScreen('RESULTS');
+  };
+
   // Anti-screen-capture deterrence when a logged-in user is inside QUIZ
   useEffect(() => {
     if (screen !== 'QUIZ' || !activeSessionId) {
@@ -491,26 +546,43 @@ export default function App() {
       return;
     }
 
-    const triggerShield = (reason: string, countStrike: boolean) => {
+    const armShield = (reason: string, countStrike: boolean) => {
       setPrivacyShield(true);
       setCaptureReason(reason);
+      setResumeReadyAt(Date.now() + RESUME_COOLDOWN_MS);
+
       if (countStrike) {
         const now = Date.now();
         if (now - lastStrikeAtRef.current > 1200) {
           lastStrikeAtRef.current = now;
-          setCaptureStrikes((prev) => prev + 1);
+          setCaptureStrikes((prev) => {
+            const next = prev + 1;
+            if (next >= MAX_CAPTURE_STRIKES) {
+              const snap = quizStateRef.current;
+              void commitAttemptOnce(snap.questions, snap.answers, snap.testNum, snap.studentId);
+            }
+            return next;
+          });
         }
       }
     };
 
     const onVisibilityChange = () => {
       if (document.hidden) {
-        triggerShield('Tab or app switched — exam view shielded.', true);
+        armShield('Tab or app switched — exam view shielded.', true);
+      } else if (!document.hasFocus()) {
+        setPrivacyShield(true);
+        setCaptureReason('Return focus to the exam window before resuming.');
+        setResumeReadyAt(Date.now() + RESUME_COOLDOWN_MS);
       }
     };
 
     const onWindowBlur = () => {
-      triggerShield('Window lost focus — possible capture or overlay.', true);
+      armShield('Window lost focus — possible capture or overlay.', true);
+    };
+
+    const onWindowFocus = () => {
+      setResumeReadyAt(Date.now() + RESUME_COOLDOWN_MS);
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -523,7 +595,7 @@ export default function App() {
 
       if (isPrintScreen || isMacCapture || isWinSnip || isDevTools) {
         e.preventDefault();
-        triggerShield('Screen capture / inspection shortcut detected.', true);
+        armShield('Screen capture / inspection shortcut detected.', true);
       }
     };
 
@@ -534,9 +606,16 @@ export default function App() {
         } catch {
           // Clipboard write may be blocked by browser policy
         }
-        triggerShield('Screenshot key released — clipboard cleared if allowed.', false);
+        armShield('Screenshot key released — clipboard cleared if allowed.', false);
       }
     };
+
+    const focusWatchdog = window.setInterval(() => {
+      if (document.hidden || !document.hasFocus()) {
+        setPrivacyShield(true);
+        setResumeReadyAt(Date.now() + RESUME_COOLDOWN_MS);
+      }
+    }, 600);
 
     const stampTimer = window.setInterval(() => {
       setWatermarkStamp(
@@ -546,17 +625,33 @@ export default function App() {
 
     document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('blur', onWindowBlur);
+    window.addEventListener('focus', onWindowFocus);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
 
     return () => {
+      window.clearInterval(focusWatchdog);
       window.clearInterval(stampTimer);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('blur', onWindowBlur);
+      window.removeEventListener('focus', onWindowFocus);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
   }, [screen, activeSessionId]);
+
+  const handleResumeQuestion = () => {
+    if (document.hidden || !document.hasFocus()) {
+      setPrivacyShield(true);
+      setCaptureReason('Return focus to the exam window before resuming.');
+      return;
+    }
+    if (Date.now() < resumeReadyAt) {
+      setCaptureReason('Stabilizing exam shield — wait 2 seconds before resuming.');
+      return;
+    }
+    setPrivacyShield(false);
+  };
 
   const releaseCurrentSession = () => {
     const { id, sid } = sessionRef.current;
@@ -669,6 +764,7 @@ export default function App() {
     }
     const safeIndex = Math.min(Math.max(saved.currentQIndex, 0), typedQuestions.length - 1);
 
+    submittedRef.current = false;
     setQuestions(typedQuestions);
     setAnswersByQId(validAnswers);
     setCurrentQIndex(safeIndex);
@@ -691,34 +787,8 @@ export default function App() {
     saveProgressToStorage(studentId, selectedTestNum, updatedAnswers, currentQIndex);
   };
 
-  const calculateScoreFromAnswers = (
-    questionList: Question[],
-    answerMap: Record<number, number>
-  ): number => {
-    return questionList.reduce((acc, q) => {
-      return answerMap[q.id] === q.correct_index ? acc + 1 : acc;
-    }, 0);
-  };
-
   const finishTest = async () => {
-    const finalScore = calculateScoreFromAnswers(questions, answersByQId);
-    setScore(finalScore);
-
-    if (selectedTestNum !== null && studentId.trim()) {
-      const normalizedId = normalizeIdentifier(studentId);
-      await supabase.from('agri_new_era_attempts').insert({
-        student_identifier: normalizedId,
-        test_number: selectedTestNum,
-        score: finalScore,
-        total_questions: questions.length,
-      });
-      clearProgressFromStorage(normalizedId, selectedTestNum);
-      setCompletedTests((prev) =>
-        prev.includes(selectedTestNum) ? prev : [...prev, selectedTestNum]
-      );
-    }
-    setPrivacyShield(false);
-    setScreen('RESULTS');
+    await commitAttemptOnce(questions, answersByQId, selectedTestNum, studentId);
   };
 
   const goToQuestion = (nextIdx: number) => {
@@ -1372,7 +1442,7 @@ export default function App() {
                   color: '#fecaca',
                 }}
               >
-                EXAM SHIELD ACTIVE • WARNINGS: {captureStrikes}
+                EXAM SHIELD ACTIVE • WARNINGS: {captureStrikes} / {MAX_CAPTURE_STRIKES}
               </span>
               <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800 }}>
                 Screen Capture Deterrence Triggered
@@ -1382,7 +1452,7 @@ export default function App() {
               </p>
               <button
                 type="button"
-                onClick={() => setPrivacyShield(false)}
+                onClick={handleResumeQuestion}
                 style={{
                   fontFamily: STUDENT_FONT_FAMILY,
                   marginTop: 6,
