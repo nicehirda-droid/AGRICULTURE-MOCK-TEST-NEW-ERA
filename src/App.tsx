@@ -392,9 +392,18 @@ export default function App() {
   const [score, setScore] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(false);
 
+  // Anti-capture deterrence state for active mock tests
+  const [privacyShield, setPrivacyShield] = useState<boolean>(false);
+  const [captureStrikes, setCaptureStrikes] = useState<number>(0);
+  const [captureReason, setCaptureReason] = useState<string>('');
+  const [watermarkStamp, setWatermarkStamp] = useState<string>(() =>
+    new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  );
+
   const isDark = theme === 'dark';
   const palette = COLOR_SUITES[colorSuite][isDark ? 'dark' : 'light'];
   const sessionRef = useRef<{ id: string | null; sid: string | null }>({ id: null, sid: null });
+  const lastStrikeAtRef = useRef<number>(0);
 
   // Load Google Fonts for English + Hindi (Devanagari) student typography
   useEffect(() => {
@@ -418,6 +427,7 @@ export default function App() {
     setQuestions([]);
     setCurrentQIndex(0);
     setAnswersByQId({});
+    setPrivacyShield(false);
     setScreen('LOGIN');
     setLoginError(message);
   };
@@ -473,6 +483,80 @@ export default function App() {
       window.clearInterval(interval);
     };
   }, [studentId, activeSessionId, screen]);
+
+  // Anti-screen-capture deterrence when a logged-in user is inside QUIZ
+  useEffect(() => {
+    if (screen !== 'QUIZ' || !activeSessionId) {
+      setPrivacyShield(false);
+      return;
+    }
+
+    const triggerShield = (reason: string, countStrike: boolean) => {
+      setPrivacyShield(true);
+      setCaptureReason(reason);
+      if (countStrike) {
+        const now = Date.now();
+        if (now - lastStrikeAtRef.current > 1200) {
+          lastStrikeAtRef.current = now;
+          setCaptureStrikes((prev) => prev + 1);
+        }
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        triggerShield('Tab or app switched — exam view shielded.', true);
+      }
+    };
+
+    const onWindowBlur = () => {
+      triggerShield('Window lost focus — possible capture or overlay.', true);
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const keyUpper = e.key.toUpperCase();
+      const isPrintScreen = e.key === 'PrintScreen' || e.code === 'PrintScreen';
+      const isMacCapture = e.metaKey && e.shiftKey && ['3', '4', '5'].includes(e.key);
+      const isWinSnip = e.metaKey && e.shiftKey && keyUpper === 'S';
+      const isDevTools =
+        (e.ctrlKey && e.shiftKey && ['I', 'J', 'C'].includes(keyUpper)) || e.key === 'F12';
+
+      if (isPrintScreen || isMacCapture || isWinSnip || isDevTools) {
+        e.preventDefault();
+        triggerShield('Screen capture / inspection shortcut detected.', true);
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === 'PrintScreen' || e.code === 'PrintScreen') {
+        try {
+          void navigator.clipboard?.writeText?.('');
+        } catch {
+          // Clipboard write may be blocked by browser policy
+        }
+        triggerShield('Screenshot key released — clipboard cleared if allowed.', false);
+      }
+    };
+
+    const stampTimer = window.setInterval(() => {
+      setWatermarkStamp(
+        new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      );
+    }, 15000);
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('blur', onWindowBlur);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+
+    return () => {
+      window.clearInterval(stampTimer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('blur', onWindowBlur);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [screen, activeSessionId]);
 
   const releaseCurrentSession = () => {
     const { id, sid } = sessionRef.current;
@@ -545,6 +629,8 @@ export default function App() {
 
       setStudentId(normalizedId);
       setActiveSessionId(newSessionId);
+      setCaptureStrikes(0);
+      setPrivacyShield(false);
 
       await Promise.all([fetchCompletedTests(normalizedId), fetchQuestionCounts()]);
       setScreen('DASHBOARD');
@@ -588,6 +674,8 @@ export default function App() {
     setCurrentQIndex(safeIndex);
     saveProgressToStorage(studentId, testNum, validAnswers, safeIndex);
     setScore(0);
+    setCaptureStrikes(0);
+    setPrivacyShield(false);
     setScreen('QUIZ');
     setLoading(false);
   };
@@ -629,6 +717,7 @@ export default function App() {
         prev.includes(selectedTestNum) ? prev : [...prev, selectedTestNum]
       );
     }
+    setPrivacyShield(false);
     setScreen('RESULTS');
   };
 
@@ -675,6 +764,7 @@ export default function App() {
     (sum, count) => sum + (typeof count === 'number' ? count : 0),
     0
   );
+  const watermarkLabel = `${studentId || 'STUDENT'} • T${selectedTestNum ?? ''} • ${watermarkStamp}`;
 
   return (
     <div
@@ -939,7 +1029,7 @@ export default function App() {
             <label
               className="disclaimer-box"
               style={{
-                fontSize: '10px', // ~7.5 pt MS Word size
+                fontSize: '10px',
                 lineHeight: 1.4,
                 padding: '9px 11px',
                 background: palette.surfaceAlt,
@@ -1201,7 +1291,13 @@ export default function App() {
       {!loading && screen === 'QUIZ' && currentQuestion && (
         <div
           className="portal-card"
+          onCopy={(e) => e.preventDefault()}
+          onCut={(e) => e.preventDefault()}
+          onContextMenu={(e) => e.preventDefault()}
+          onDragStart={(e) => e.preventDefault()}
           style={{
+            position: 'relative',
+            overflow: 'hidden',
             maxWidth: 720,
             margin: '0 auto',
             background: palette.surface,
@@ -1210,178 +1306,273 @@ export default function App() {
             padding: '26px 24px',
             color: palette.text,
             boxShadow: palette.shadow,
+            userSelect: 'none',
+            WebkitUserSelect: 'none',
+            WebkitTouchCallout: 'none',
           }}
         >
+          {/* Tiled student watermark for leak traceability */}
           <div
+            aria-hidden="true"
             style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              justifyContent: 'space-between',
+              position: 'absolute',
+              inset: '-25%',
+              pointerEvents: 'none',
+              zIndex: 2,
+              display: 'grid',
+              gridTemplateColumns: 'repeat(3, minmax(170px, 1fr))',
+              gap: 28,
               alignItems: 'center',
-              gap: 8,
-              marginBottom: 14,
-              fontSize: '0.92rem',
+              justifyItems: 'center',
+              transform: 'rotate(-22deg)',
+              opacity: isDark ? 0.08 : 0.06,
+              fontSize: '0.78rem',
               fontWeight: 800,
-              color: palette.accent,
-              fontVariantNumeric: 'tabular-nums',
-            }}
-          >
-            <span>
-              Mock Test {selectedTestNum} — {getMockTestSubject(selectedTestNum)}
-            </span>
-            <span>
-              Question {currentQIndex + 1} / {questions.length} • Saved: {attemptedCount}
-            </span>
-          </div>
-
-          <div
-            style={{
-              height: 10,
-              background: palette.progressTrack,
-              borderRadius: 999,
-              overflow: 'hidden',
-              marginBottom: 22,
-            }}
-          >
-            <div
-              style={{
-                height: '100%',
-                width: `${((currentQIndex + 1) / questions.length) * 100}%`,
-                background: palette.progressFill,
-                transition: 'width 0.25s ease',
-              }}
-            />
-          </div>
-
-          <h2
-            style={{
-              margin: '0 0 20px',
-              fontSize: '1.2rem',
-              lineHeight: 1.65,
-              fontWeight: 800,
+              letterSpacing: '0.06em',
               color: palette.text,
             }}
           >
-            {currentQuestion.question_text}
-          </h2>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
-            {currentOptions.map((option, idx) => {
-              const isSelected = selectedOption === idx;
-              const isCorrect = idx === currentQuestion.correct_index;
-
-              let bg = palette.surfaceAlt;
-              let border = palette.border;
-              let color = palette.text;
-
-              if (isAnswered) {
-                if (isCorrect) {
-                  bg = isDark ? 'rgba(34, 197, 94, 0.22)' : '#bbf7d0';
-                  border = '#16a34a';
-                  color = isDark ? '#bbf7d0' : '#052e16';
-                } else if (isSelected) {
-                  bg = isDark ? 'rgba(239, 68, 68, 0.22)' : '#fecaca';
-                  border = '#dc2626';
-                  color = isDark ? '#fecaca' : '#450a0a';
-                }
-              }
-
-              return (
-                <button
-                  key={idx}
-                  type="button"
-                  disabled={isAnswered}
-                  onClick={() => handleOptionClick(idx)}
-                  style={{
-                    textAlign: 'left',
-                    padding: '14px 16px',
-                    borderRadius: 14,
-                    border: `2px solid ${border}`,
-                    background: bg,
-                    color,
-                    fontSize: '1.02rem',
-                    lineHeight: 1.55,
-                    fontWeight: 700,
-                    fontFamily: STUDENT_FONT_FAMILY,
-                    cursor: isAnswered ? 'default' : 'pointer',
-                  }}
-                >
-                  <strong style={{ marginRight: 10, fontWeight: 800 }}>
-                    {String.fromCharCode(65 + idx)}.
-                  </strong>
-                  {option}
-                </button>
-              );
-            })}
+            {Array.from({ length: 12 }, (_, idx) => (
+              <span key={idx} style={{ whiteSpace: 'nowrap' }}>
+                {watermarkLabel}
+              </span>
+            ))}
           </div>
 
-          {isAnswered && (
+          {/* Blur/shield curtain on focus loss or capture shortcut */}
+          {privacyShield && (
             <div
+              role="alertdialog"
+              aria-live="assertive"
               style={{
-                marginTop: 20,
-                padding: '16px 18px',
-                borderRadius: 14,
-                background: palette.accentSoftBg,
-                border: `2px solid ${palette.accentSoftBorder}`,
-                fontSize: '0.98rem',
-                lineHeight: 1.6,
-                fontWeight: 700,
-                color: palette.accentSoftText,
+                position: 'absolute',
+                inset: 0,
+                zIndex: 15,
+                backdropFilter: 'blur(18px)',
+                WebkitBackdropFilter: 'blur(18px)',
+                background: 'rgba(9, 13, 26, 0.92)',
+                color: '#f8fafc',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 12,
+                padding: 24,
+                textAlign: 'center',
               }}
             >
-              <strong style={{ fontWeight: 800 }}>System Verified Explanation:</strong>{' '}
-              {currentQuestion.explanation || 'No explanation provided.'}
+              <span
+                style={{
+                  padding: '4px 12px',
+                  borderRadius: 999,
+                  fontSize: '0.78rem',
+                  fontWeight: 800,
+                  background: 'rgba(239, 68, 68, 0.25)',
+                  border: '1px solid #f87171',
+                  color: '#fecaca',
+                }}
+              >
+                EXAM SHIELD ACTIVE • WARNINGS: {captureStrikes}
+              </span>
+              <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800 }}>
+                Screen Capture Deterrence Triggered
+              </h3>
+              <p style={{ margin: 0, maxWidth: 420, fontSize: '0.95rem', opacity: 0.9 }}>
+                {captureReason || 'Return to the exam window to resume answering.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => setPrivacyShield(false)}
+                style={{
+                  fontFamily: STUDENT_FONT_FAMILY,
+                  marginTop: 6,
+                  padding: '11px 20px',
+                  borderRadius: 12,
+                  border: 'none',
+                  background: palette.primary,
+                  color: palette.primaryText,
+                  fontSize: '0.95rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                Resume Question
+              </button>
             </div>
           )}
 
-          <div
-            style={{
-              display: 'flex',
-              gap: 12,
-              marginTop: 20,
-            }}
-          >
-            <button
-              type="button"
-              onClick={handleBackQuestion}
-              disabled={currentQIndex === 0}
+          <div style={{ position: 'relative', zIndex: 3 }}>
+            <div
               style={{
-                fontFamily: STUDENT_FONT_FAMILY,
-                flex: 1,
-                padding: '13px 16px',
-                borderRadius: 12,
-                border: `2px solid ${palette.border}`,
-                background: palette.surfaceAlt,
-                color: palette.text,
-                fontSize: '0.98rem',
+                display: 'flex',
+                flexWrap: 'wrap',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 8,
+                marginBottom: 14,
+                fontSize: '0.92rem',
                 fontWeight: 800,
-                cursor: currentQIndex === 0 ? 'not-allowed' : 'pointer',
-                opacity: currentQIndex === 0 ? 0.5 : 1,
+                color: palette.accent,
+                fontVariantNumeric: 'tabular-nums',
               }}
             >
-              ← Back
-            </button>
+              <span>
+                Mock Test {selectedTestNum} — {getMockTestSubject(selectedTestNum)}
+              </span>
+              <span>
+                Question {currentQIndex + 1} / {questions.length} • Saved: {attemptedCount}
+              </span>
+            </div>
 
-            <button
-              type="button"
-              onClick={handleNextOrSubmit}
-              className="btn-primary-portal"
+            <div
               style={{
-                fontFamily: STUDENT_FONT_FAMILY,
-                flex: 2,
-                marginTop: 0,
-                padding: '13px 18px',
-                fontSize: '1rem',
-                fontWeight: 800,
-                borderRadius: 12,
-                background: palette.primary,
-                color: palette.primaryText,
+                height: 10,
+                background: palette.progressTrack,
+                borderRadius: 999,
+                overflow: 'hidden',
+                marginBottom: 22,
               }}
             >
-              {currentQIndex === questions.length - 1
-                ? 'Submit Entire Test'
-                : 'Next →'}
-            </button>
+              <div
+                style={{
+                  height: '100%',
+                  width: `${((currentQIndex + 1) / questions.length) * 100}%`,
+                  background: palette.progressFill,
+                  transition: 'width 0.25s ease',
+                }}
+              />
+            </div>
+
+            <h2
+              style={{
+                margin: '0 0 20px',
+                fontSize: '1.2rem',
+                lineHeight: 1.65,
+                fontWeight: 800,
+                color: palette.text,
+              }}
+            >
+              {currentQuestion.question_text}
+            </h2>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
+              {currentOptions.map((option, idx) => {
+                const isSelected = selectedOption === idx;
+                const isCorrect = idx === currentQuestion.correct_index;
+
+                let bg = palette.surfaceAlt;
+                let border = palette.border;
+                let color = palette.text;
+
+                if (isAnswered) {
+                  if (isCorrect) {
+                    bg = isDark ? 'rgba(34, 197, 94, 0.22)' : '#bbf7d0';
+                    border = '#16a34a';
+                    color = isDark ? '#bbf7d0' : '#052e16';
+                  } else if (isSelected) {
+                    bg = isDark ? 'rgba(239, 68, 68, 0.22)' : '#fecaca';
+                    border = '#dc2626';
+                    color = isDark ? '#fecaca' : '#450a0a';
+                  }
+                }
+
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    disabled={isAnswered}
+                    onClick={() => handleOptionClick(idx)}
+                    style={{
+                      textAlign: 'left',
+                      padding: '14px 16px',
+                      borderRadius: 14,
+                      border: `2px solid ${border}`,
+                      background: bg,
+                      color,
+                      fontSize: '1.02rem',
+                      lineHeight: 1.55,
+                      fontWeight: 700,
+                      fontFamily: STUDENT_FONT_FAMILY,
+                      cursor: isAnswered ? 'default' : 'pointer',
+                    }}
+                  >
+                    <strong style={{ marginRight: 10, fontWeight: 800 }}>
+                      {String.fromCharCode(65 + idx)}.
+                    </strong>
+                    {option}
+                  </button>
+                );
+              })}
+            </div>
+
+            {isAnswered && (
+              <div
+                style={{
+                  marginTop: 20,
+                  padding: '16px 18px',
+                  borderRadius: 14,
+                  background: palette.accentSoftBg,
+                  border: `2px solid ${palette.accentSoftBorder}`,
+                  fontSize: '0.98rem',
+                  lineHeight: 1.6,
+                  fontWeight: 700,
+                  color: palette.accentSoftText,
+                }}
+              >
+                <strong style={{ fontWeight: 800 }}>System Verified Explanation:</strong>{' '}
+                {currentQuestion.explanation || 'No explanation provided.'}
+              </div>
+            )}
+
+            <div
+              style={{
+                display: 'flex',
+                gap: 12,
+                marginTop: 20,
+              }}
+            >
+              <button
+                type="button"
+                onClick={handleBackQuestion}
+                disabled={currentQIndex === 0}
+                style={{
+                  fontFamily: STUDENT_FONT_FAMILY,
+                  flex: 1,
+                  padding: '13px 16px',
+                  borderRadius: 12,
+                  border: `2px solid ${palette.border}`,
+                  background: palette.surfaceAlt,
+                  color: palette.text,
+                  fontSize: '0.98rem',
+                  fontWeight: 800,
+                  cursor: currentQIndex === 0 ? 'not-allowed' : 'pointer',
+                  opacity: currentQIndex === 0 ? 0.5 : 1,
+                }}
+              >
+                ← Back
+              </button>
+
+              <button
+                type="button"
+                onClick={handleNextOrSubmit}
+                className="btn-primary-portal"
+                style={{
+                  fontFamily: STUDENT_FONT_FAMILY,
+                  flex: 2,
+                  marginTop: 0,
+                  padding: '13px 18px',
+                  fontSize: '1rem',
+                  fontWeight: 800,
+                  borderRadius: 12,
+                  background: palette.primary,
+                  color: palette.primaryText,
+                }}
+              >
+                {currentQIndex === questions.length - 1
+                  ? 'Submit Entire Test'
+                  : 'Next →'}
+              </button>
+            </div>
           </div>
         </div>
       )}
