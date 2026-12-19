@@ -23,6 +23,15 @@ interface SavedProgress {
   currentQIndex: number;
 }
 
+interface SubmittedAnswerRecord {
+  testNumber: number;
+  score: number;
+  totalQuestions: number;
+  answers: Record<number, number>;
+  questions: Question[];
+  submittedAt: string;
+}
+
 type ColorSuiteId = 'mango_violet' | 'mint_berry' | 'coral_teal' | 'cyan_magenta';
 
 interface SuitePalette {
@@ -247,6 +256,7 @@ const COLOR_SUITES: Record<
 
 const TOTAL_TESTS = 40;
 const PROGRESS_PREFIX = 'agri_new_era_progress_v1';
+const SUBMITTED_PREFIX = 'agri_new_era_submitted_v1';
 const MAX_CAPTURE_STRIKES = 3;
 const RESUME_COOLDOWN_MS = 1800;
 
@@ -327,6 +337,47 @@ function getProgressStorageKey(identifier: string, testNum: number): string {
   return `${PROGRESS_PREFIX}:${normalizeIdentifier(identifier)}:test:${testNum}`;
 }
 
+function getSubmittedStorageKey(identifier: string, testNum: number): string {
+  return `${SUBMITTED_PREFIX}:${normalizeIdentifier(identifier)}:test:${testNum}`;
+}
+
+function saveSubmittedAnswers(record: SubmittedAnswerRecord, identifier: string): void {
+  try {
+    localStorage.setItem(
+      getSubmittedStorageKey(identifier, record.testNumber),
+      JSON.stringify(record)
+    );
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
+
+function loadSubmittedAnswers(
+  identifier: string,
+  testNum: number
+): SubmittedAnswerRecord | null {
+  try {
+    const raw = localStorage.getItem(getSubmittedStorageKey(identifier, testNum));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SubmittedAnswerRecord;
+    if (!parsed || !Array.isArray(parsed.questions)) return null;
+    return {
+      testNumber: parsed.testNumber ?? testNum,
+      score: typeof parsed.score === 'number' ? parsed.score : 0,
+      totalQuestions:
+        typeof parsed.totalQuestions === 'number'
+          ? parsed.totalQuestions
+          : parsed.questions.length,
+      answers:
+        parsed.answers && typeof parsed.answers === 'object' ? parsed.answers : {},
+      questions: parsed.questions,
+      submittedAt: parsed.submittedAt || '',
+    };
+  } catch {
+    return null;
+  }
+}
+
 function loadSavedProgress(identifier: string, testNum: number): SavedProgress {
   try {
     const raw = localStorage.getItem(getProgressStorageKey(identifier, testNum));
@@ -387,12 +438,16 @@ export default function App() {
   const [agreedDisclaimer, setAgreedDisclaimer] = useState<boolean>(false);
   const [loginError, setLoginError] = useState<string>('');
   const [completedTests, setCompletedTests] = useState<number[]>([]);
+  const [attemptScoresByTest, setAttemptScoresByTest] = useState<
+    Record<number, { score: number; total: number }>
+  >({});
   const [questionCountsByTest, setQuestionCountsByTest] = useState<Record<number, number>>({});
   const [countsLoaded, setCountsLoaded] = useState<boolean>(false);
   const [selectedTestNum, setSelectedTestNum] = useState<number | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [currentQIndex, setCurrentQIndex] = useState<number>(0);
   const [answersByQId, setAnswersByQId] = useState<Record<number, number>>({});
+  const [isReviewMode, setIsReviewMode] = useState<boolean>(false);
   const [score, setScore] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(false);
 
@@ -462,6 +517,7 @@ export default function App() {
     setQuestions([]);
     setCurrentQIndex(0);
     setAnswersByQId({});
+    setIsReviewMode(false);
     setPrivacyShield(false);
     setScreen('LOGIN');
     setLoginError(message);
@@ -532,7 +588,7 @@ export default function App() {
     testNum: number | null,
     rawStudentId: string
   ) => {
-    if (submittedRef.current) return;
+    if (submittedRef.current || isReviewMode) return;
     submittedRef.current = true;
 
     const finalScore = calculateScoreFromAnswers(questionList, answerMap);
@@ -546,15 +602,30 @@ export default function App() {
         score: finalScore,
         total_questions: questionList.length,
       });
+      saveSubmittedAnswers(
+        {
+          testNumber: testNum,
+          score: finalScore,
+          totalQuestions: questionList.length,
+          answers: answerMap,
+          questions: questionList,
+          submittedAt: new Date().toISOString(),
+        },
+        normalizedId
+      );
       clearProgressFromStorage(normalizedId, testNum);
       setCompletedTests((prev) => (prev.includes(testNum) ? prev : [...prev, testNum]));
+      setAttemptScoresByTest((prev) => ({
+        ...prev,
+        [testNum]: { score: finalScore, total: questionList.length },
+      }));
     }
     setPrivacyShield(false);
     setScreen('RESULTS');
   };
 
   useEffect(() => {
-    if (screen !== 'QUIZ' || !activeSessionId) {
+    if (screen !== 'QUIZ' || !activeSessionId || isReviewMode) {
       setPrivacyShield(false);
       return;
     }
@@ -651,7 +722,7 @@ export default function App() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [screen, activeSessionId]);
+  }, [screen, activeSessionId, isReviewMode]);
 
   const handleResumeQuestion = () => {
     if (document.hidden || !document.hasFocus()) {
@@ -698,11 +769,24 @@ export default function App() {
   const fetchCompletedTests = async (identifier: string) => {
     const { data: attempts } = await supabase
       .from('agri_new_era_attempts')
-      .select('test_number')
+      .select('test_number, score, total_questions')
       .eq('student_identifier', identifier);
 
     if (attempts) {
-      setCompletedTests(attempts.map((a: { test_number: number }) => a.test_number));
+      const typedAttempts = attempts as Array<{
+        test_number: number;
+        score?: number;
+        total_questions?: number;
+      }>;
+      setCompletedTests(typedAttempts.map((a) => a.test_number));
+      const scoreMap: Record<number, { score: number; total: number }> = {};
+      for (const a of typedAttempts) {
+        scoreMap[a.test_number] = {
+          score: typeof a.score === 'number' ? a.score : 0,
+          total: typeof a.total_questions === 'number' ? a.total_questions : 0,
+        };
+      }
+      setAttemptScoresByTest(scoreMap);
     }
   };
 
@@ -750,6 +834,7 @@ export default function App() {
     if (completedTests.includes(testNum)) return;
     setLoading(true);
     setSelectedTestNum(testNum);
+    setIsReviewMode(false);
 
     const { data: fetchedQuestions, error } = await supabase
       .from('agri_new_era_questions')
@@ -787,8 +872,48 @@ export default function App() {
     setLoading(false);
   };
 
+  const enterSubmittedAnswersView = async (testNum: number) => {
+    const normalizedId = normalizeIdentifier(studentId);
+    const localSnapshot = loadSubmittedAnswers(normalizedId, testNum);
+    setSelectedTestNum(testNum);
+    setIsReviewMode(true);
+    setCaptureStrikes(0);
+    setPrivacyShield(false);
+
+    if (localSnapshot && localSnapshot.questions.length > 0) {
+      setQuestions(localSnapshot.questions);
+      setAnswersByQId(localSnapshot.answers);
+      setScore(localSnapshot.score);
+      setCurrentQIndex(0);
+      setScreen('QUIZ');
+      return;
+    }
+
+    setLoading(true);
+    const { data: fetchedQuestions, error } = await supabase
+      .from('agri_new_era_questions')
+      .select('*')
+      .eq('test_number', testNum)
+      .order('id', { ascending: true });
+
+    if (error || !fetchedQuestions || fetchedQuestions.length === 0) {
+      alert('No saved questions found for this submitted test.');
+      setLoading(false);
+      return;
+    }
+
+    const typedQuestions = fetchedQuestions as Question[];
+    const dbSummary = attemptScoresByTest[testNum];
+    setQuestions(typedQuestions);
+    setAnswersByQId({});
+    setScore(dbSummary ? dbSummary.score : 0);
+    setCurrentQIndex(0);
+    setScreen('QUIZ');
+    setLoading(false);
+  };
+
   const handleOptionClick = (optionIndex: number) => {
-    if (!currentQuestion || selectedTestNum === null || isAnswered) return;
+    if (isReviewMode || !currentQuestion || selectedTestNum === null || isAnswered) return;
 
     const updatedAnswers = {
       ...answersByQId,
@@ -805,7 +930,7 @@ export default function App() {
   const goToQuestion = (nextIdx: number) => {
     const clampedIdx = Math.min(Math.max(nextIdx, 0), questions.length - 1);
     setCurrentQIndex(clampedIdx);
-    if (selectedTestNum !== null) {
+    if (!isReviewMode && selectedTestNum !== null) {
       saveProgressToStorage(studentId, selectedTestNum, answersByQId, clampedIdx);
     }
   };
@@ -819,6 +944,8 @@ export default function App() {
   const handleNextOrSubmit = async () => {
     if (currentQIndex < questions.length - 1) {
       goToQuestion(currentQIndex + 1);
+    } else if (isReviewMode) {
+      await handleReturnToDashboard();
     } else {
       setLoading(true);
       await finishTest();
@@ -827,6 +954,8 @@ export default function App() {
   };
 
   const handleReturnToDashboard = async () => {
+    setIsReviewMode(false);
+    setPrivacyShield(false);
     const normalizedId = normalizeIdentifier(studentId);
     if (normalizedId) {
       await Promise.all([fetchCompletedTests(normalizedId), fetchQuestionCounts()]);
@@ -1216,7 +1345,7 @@ export default function App() {
                   fontVariantNumeric: 'tabular-nums',
                 }}
               >
-                Select any Mock Test series to begin. Each card shows its actual MCQ count.{' '}
+                Select any Mock Test series to begin or open submitted answers.{' '}
                 {countsLoaded && (
                   <strong style={{ color: palette.text, fontWeight: 800 }}>
                     Total MCQs: {totalAvailableMcqs}
@@ -1259,6 +1388,7 @@ export default function App() {
               const savedCount = savedForTest ? Object.keys(savedForTest.answers).length : 0;
               const subjectName = getMockTestSubject(testNum);
               const actualMcqCount = questionCountsByTest[testNum] ?? 0;
+              const dbScore = attemptScoresByTest[testNum];
 
               return (
                 <div
@@ -1335,7 +1465,9 @@ export default function App() {
                       }}
                     >
                       {isDone
-                        ? `Attempted • ${actualMcqCount} MCQs`
+                        ? dbScore && dbScore.total > 0
+                          ? `Submitted • ${dbScore.score}/${dbScore.total}`
+                          : `Submitted • ${actualMcqCount} MCQs`
                         : !countsLoaded
                         ? 'Counting MCQs • Bilingual'
                         : savedCount > 0
@@ -1344,24 +1476,46 @@ export default function App() {
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={isDone || loading}
-                    onClick={() => startTest(testNum)}
-                    className="btn-primary-portal"
-                    style={{
-                      fontFamily: STUDENT_FONT_FAMILY,
-                      marginTop: 0,
-                      padding: '10px 12px',
-                      fontSize: '0.94rem',
-                      fontWeight: 800,
-                      borderRadius: 12,
-                      background: isDone ? palette.border : palette.primary,
-                      color: isDone ? palette.textMuted : palette.primaryText,
-                    }}
-                  >
-                    {isDone ? 'Attempted' : savedCount > 0 ? 'Resume Test' : 'Start Test'}
-                  </button>
+                  {isDone ? (
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={() => void enterSubmittedAnswersView(testNum)}
+                      style={{
+                        fontFamily: STUDENT_FONT_FAMILY,
+                        marginTop: 0,
+                        padding: '10px 12px',
+                        fontSize: '0.92rem',
+                        fontWeight: 800,
+                        borderRadius: 12,
+                        border: `1.5px solid ${palette.accentSoftBorder}`,
+                        background: palette.accentSoftBg,
+                        color: palette.accentSoftText,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      View Marked Answer
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={() => startTest(testNum)}
+                      className="btn-primary-portal"
+                      style={{
+                        fontFamily: STUDENT_FONT_FAMILY,
+                        marginTop: 0,
+                        padding: '10px 12px',
+                        fontSize: '0.94rem',
+                        fontWeight: 800,
+                        borderRadius: 12,
+                        background: palette.primary,
+                        color: palette.primaryText,
+                      }}
+                    >
+                      {savedCount > 0 ? 'Resume Test' : 'Start Test'}
+                    </button>
+                  )}
                 </div>
               );
             })}
@@ -1430,7 +1584,7 @@ export default function App() {
             </div>
           </div>
 
-          {privacyShield && (
+          {privacyShield && !isReviewMode && (
             <div
               role="alertdialog"
               aria-live="assertive"
@@ -1509,9 +1663,31 @@ export default function App() {
               <span>
                 Mock Test {selectedTestNum} — {getMockTestSubject(selectedTestNum)}
               </span>
-              <span>
-                ID: {studentId || 'STUDENT'} • Q {currentQIndex + 1}/{questions.length}
-              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                {isReviewMode && (
+                  <button
+                    type="button"
+                    onClick={() => void handleReturnToDashboard()}
+                    style={{
+                      fontFamily: STUDENT_FONT_FAMILY,
+                      padding: '4px 10px',
+                      borderRadius: 999,
+                      border: `1.5px solid ${palette.border}`,
+                      background: palette.surfaceAlt,
+                      color: palette.text,
+                      fontSize: '0.78rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Dashboard
+                  </button>
+                )}
+                <span>
+                  {isReviewMode ? 'SAVED ANSWER • ' : ''}ID: {studentId || 'STUDENT'} • Q{' '}
+                  {currentQIndex + 1}/{questions.length}
+                </span>
+              </div>
             </div>
 
             <div
@@ -1570,7 +1746,7 @@ export default function App() {
                   <button
                     key={idx}
                     type="button"
-                    disabled={isAnswered}
+                    disabled={isReviewMode || isAnswered}
                     onClick={() => handleOptionClick(idx)}
                     style={{
                       textAlign: 'left',
@@ -1583,17 +1759,56 @@ export default function App() {
                       lineHeight: 1.55,
                       fontWeight: 700,
                       fontFamily: STUDENT_FONT_FAMILY,
-                      cursor: isAnswered ? 'default' : 'pointer',
+                      cursor: isReviewMode || isAnswered ? 'default' : 'pointer',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 10,
                     }}
                   >
-                    <strong style={{ marginRight: 10, fontWeight: 800 }}>
-                      {String.fromCharCode(65 + idx)}.
-                    </strong>
-                    {option}
+                    <span>
+                      <strong style={{ marginRight: 10, fontWeight: 800 }}>
+                        {String.fromCharCode(65 + idx)}.
+                      </strong>
+                      {option}
+                    </span>
+                    {isAnswered && isSelected && (
+                      <span
+                        style={{
+                          fontSize: '0.78rem',
+                          fontWeight: 800,
+                          padding: '3px 9px',
+                          borderRadius: 999,
+                          background: palette.surface,
+                          color: isCorrect ? '#15803d' : '#b91c1c',
+                          border: `1px solid ${isCorrect ? '#16a34a' : '#dc2626'}`,
+                          flexShrink: 0,
+                        }}
+                      >
+                        {isCorrect ? 'Your Answer ✓' : 'Your Answer'}
+                      </span>
+                    )}
                   </button>
                 );
               })}
             </div>
+
+            {isReviewMode && !isAnswered && (
+              <div
+                style={{
+                  marginTop: 16,
+                  padding: '12px 16px',
+                  borderRadius: 12,
+                  background: palette.surfaceAlt,
+                  border: `1.5px solid ${palette.border}`,
+                  fontSize: '0.94rem',
+                  fontWeight: 700,
+                  color: palette.textMuted,
+                }}
+              >
+                No answer was saved for this question.
+              </div>
+            )}
 
             {isAnswered && (
               <div
@@ -1659,7 +1874,9 @@ export default function App() {
                 }}
               >
                 {currentQIndex === questions.length - 1
-                  ? 'Submit Entire Test'
+                  ? isReviewMode
+                    ? 'Finish Review'
+                    : 'Submit Entire Test'
                   : 'Next →'}
               </button>
             </div>
@@ -1729,7 +1946,7 @@ export default function App() {
               fontVariantNumeric: 'tabular-nums',
             }}
           >
-            Accuracy Rate: {accuracyPct}%
+            Accuracy Rate: {accuracyPct}% • Attempted: {attemptedCount} / {questions.length}
           </p>
 
           <div
@@ -1752,21 +1969,46 @@ export default function App() {
             />
           </div>
 
-          <button
-            type="button"
-            onClick={handleReturnToDashboard}
-            className="btn-primary-portal"
-            style={{
-              fontFamily: STUDENT_FONT_FAMILY,
-              fontSize: '1rem',
-              fontWeight: 800,
-              borderRadius: 12,
-              background: palette.primary,
-              color: palette.primaryText,
-            }}
-          >
-            Return to Dashboard
-          </button>
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+            {selectedTestNum !== null && (
+              <button
+                type="button"
+                onClick={() => void enterSubmittedAnswersView(selectedTestNum)}
+                style={{
+                  fontFamily: STUDENT_FONT_FAMILY,
+                  flex: 1,
+                  padding: '13px 16px',
+                  borderRadius: 12,
+                  border: `2px solid ${palette.accentSoftBorder}`,
+                  background: palette.accentSoftBg,
+                  color: palette.accentSoftText,
+                  fontSize: '0.98rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                View Marked Answers
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleReturnToDashboard}
+              className="btn-primary-portal"
+              style={{
+                fontFamily: STUDENT_FONT_FAMILY,
+                flex: 1,
+                marginTop: 0,
+                fontSize: '1rem',
+                fontWeight: 800,
+                borderRadius: 12,
+                background: palette.primary,
+                color: palette.primaryText,
+              }}
+            >
+              Return to Dashboard
+            </button>
+          </div>
         </div>
       )}
     </div>
