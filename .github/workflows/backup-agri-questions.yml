@@ -1,0 +1,54 @@
+name: Backup agri_new_era_questions
+
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  dump-questions:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL client (pg_dump)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Dump public.agri_new_era_questions
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          mkdir -p backups/agri_new_era_questions
+          STAMP=$(date -u +"%Y-%m-%d_%H%M%S")
+          OUT_FILE="backups/agri_new_era_questions/agri_new_era_questions_${STAMP}.sql"
+
+          pg_dump "$SUPABASE_DB_URL" \
+            --table=public.agri_new_era_questions \
+            --data-only \
+            --inserts \
+            --column-inserts \
+            --rows-per-insert=100 \
+            --no-owner \
+            --no-privileges \
+            -f "$OUT_FILE"
+
+          test -s "$OUT_FILE"
+
+      - name: Commit backup SQL if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add backups/agri_new_era_questions/
+          if git diff --staged --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "chore(backup): dump agri_new_era_questions $(date -u +'%Y-%m-%d')"
+            git push
+          fi
