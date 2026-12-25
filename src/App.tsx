@@ -254,38 +254,136 @@ const COLOR_SUITES: Record<
   },
 };
 
-const TOTAL_TESTS = 40;
+const TOTAL_TESTS = 50;
 const PROGRESS_PREFIX = 'agri_new_era_progress_v1';
 const SUBMITTED_PREFIX = 'agri_new_era_submitted_v1';
 const MAX_CAPTURE_STRIKES = 3;
 const RESUME_COOLDOWN_MS = 1800;
 
 const MOCK_TEST_SUBJECTS: Record<number, string> = {
-  1: 'Agronomy',
-  2: 'Agronomy',
-  3: 'Agronomy',
-  4: 'Agronomy',
-  5: 'Agronomy',
-  6: 'Agronomy',
-  7: 'Agrometeorology',
-  8: 'Agrometeorology',
-  9: 'Agrometeorology and Dryland Agriculture',
-  10: 'Agrometeorology and Dryland Agriculture',
-  11: 'Organic farming and Weed Science',
-  12: 'Organic farming and Weed Science',
-  13: 'Organic farming and Weed Science',
-  14: 'Soil science',
-  15: 'Soil science',
-  16: 'Soil science',
-  17: 'Farming system and Tillage',
-  18: 'Farming system and Tillage',
-  19: 'Breeding and Livestock Breeds',
-  20: 'Animal Health and Pharmacology',
+  1: 'AGRONOMY',
+  2: 'AGRONOMY',
+  3: 'AGRONOMY',
+  4: 'AGRONOMY',
+  5: 'AGRONOMY',
+  6: 'AGRONOMY',
+  7: 'AGROMETEOROLOGY',
+  8: 'AGROMETEOROLOGY',
+  9: 'AGROMETEOROLOGY AND DRYLAND AGRICULTURE',
+  10: 'AGROMETEOROLOGY AND DRYLAND AGRICULTURE',
+  11: 'ORGANIC FARMING AND WEED SCIENCE',
+  12: 'ORGANIC FARMING AND WEED SCIENCE',
+  13: 'ORGANIC FARMING AND WEED SCIENCE',
+  14: 'SOIL SCIENCE',
+  15: 'SOIL SCIENCE',
+  16: 'SOIL SCIENCE',
+  17: 'FARMING SYSTEM AND TILLAGE',
+  18: 'FARMING SYSTEM AND TILLAGE',
+  19: 'ANIMAL BREEDING AND LIVESTOCK BREEDS',
+  20: 'ANIMAL HEALTH AND PHARMACOLOGY',
+  21: 'ANIMAL AGE AND CASTRATION',
+  22: 'ANIMAL NUTRITION, DAIRY SCIENCE POULTRY AND CAMEL',
+  23: 'SEED TECHNOLOGY',
+  24: 'BEE KEEPING AND FISHERIES',
+  25: 'ROLE OF ICAR, NAARM , AG UNIVER, NEP-2020 ETC BODIES',
+  26: 'AG ENGINEERING AND FARM MACHINERY',
+  27: 'FORESTRY AND AGROFORESTRY',
+  28: 'SEED, PPV&FR, BIODIVERSITY, INSECTICIDES & PQ LAWS',
+  29: 'AGRICULTURE ECONOMICS',
+  30: 'INTERNATIONAL ORGANIZATIONS CIMMYT, IRRI ETC.',
 };
 
 function getMockTestSubject(testNum: number | null): string {
-  if (testNum === null) return 'General Agriculture';
-  return MOCK_TEST_SUBJECTS[testNum] || 'General Agriculture';
+  if (testNum === null) return 'GENERAL AGRICULTURE';
+  return MOCK_TEST_SUBJECTS[testNum] || 'GENERAL AGRICULTURE';
+}
+
+function getContrastTitleStyle(
+  testNum: number | null,
+  isDark: boolean,
+  palette: SuitePalette
+): React.CSSProperties {
+  const paletteIndex = ((testNum ?? 1) - 1) % 4;
+  const lightSwatches = [
+    { bg: '#0f172a', color: '#fef08a', border: '#f97316' },
+    { bg: '#1e1b4b', color: '#a5f3fc', border: '#ec4899' },
+    { bg: '#064e3b', color: '#fde68a', border: '#10b981' },
+    { bg: '#4c0519', color: '#bae6fd', border: '#fb7185' },
+  ];
+  const darkSwatches = [
+    { bg: '#fef08a', color: '#0f172a', border: '#fb923c' },
+    { bg: '#bae6fd', color: '#0c4a6e', border: '#e879f9' },
+    { bg: '#a7f3d0', color: '#064e3b', border: '#34d399' },
+    { bg: '#fecdd3', color: '#4c0519', border: '#fb7185' },
+  ];
+  const chosen = (isDark ? darkSwatches : lightSwatches)[paletteIndex] || {
+    bg: isDark ? '#f8fafc' : '#0f172a',
+    color: isDark ? '#0f172a' : '#ffffff',
+    border: palette.accent,
+  };
+
+  return {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 6,
+    padding: '5px 11px',
+    borderRadius: 10,
+    background: chosen.bg,
+    color: chosen.color,
+    border: `2px solid ${chosen.border}`,
+    boxShadow: `0 0 0 1.5px ${palette.surface}, 0 4px 10px -4px rgba(0,0,0,0.35)`,
+    fontWeight: 900,
+    letterSpacing: '0.01em',
+  };
+}
+
+function getSubjectBadgeStyle(
+  testNum: number | null,
+  isDark: boolean,
+  palette: SuitePalette
+): React.CSSProperties {
+  const num = testNum ?? 1;
+  const idx = (num - 1) % 6;
+
+  const lightSubjects = [
+    { bg: 'linear-gradient(135deg, #312e81 0%, #6d28d9 100%)', color: '#fef08a', border: '#f59e0b' },
+    { bg: 'linear-gradient(135deg, #9a3412 0%, #dc2626 100%)', color: '#ffffff', border: '#fde047' },
+    { bg: 'linear-gradient(135deg, #065f46 0%, #0d9488 100%)', color: '#ecfdf5', border: '#6ee7b7' },
+    { bg: 'linear-gradient(135deg, #831843 0%, #be185d 100%)', color: '#fdf2f8', border: '#f9a8d4' },
+    { bg: 'linear-gradient(135deg, #0c4a6e 0%, #0284c7 100%)', color: '#f0f9ff', border: '#7dd3fc' },
+    { bg: 'linear-gradient(135deg, #713f12 0%, #b45309 100%)', color: '#fefce8', border: '#fde047' },
+  ];
+
+  const darkSubjects = [
+    { bg: 'linear-gradient(135deg, #fde047 0%, #fb923c 100%)', color: '#1e1b4b', border: '#ffffff' },
+    { bg: 'linear-gradient(135deg, #67e8f9 0%, #38bdf8 100%)', color: '#082f49', border: '#f0f9ff' },
+    { bg: 'linear-gradient(135deg, #6ee7b7 0%, #34d399 100%)', color: '#022c22', border: '#ecfdf5' },
+    { bg: 'linear-gradient(135deg, #f9a8d4 0%, #f472b6 100%)', color: '#500724', border: '#fdf2f8' },
+    { bg: 'linear-gradient(135deg, #c4b5fd 0%, #a78bfa 100%)', color: '#1e1b4b', border: '#f5f3ff' },
+    { bg: 'linear-gradient(135deg, #fdba74 0%, #f87171 100%)', color: '#450a0a', border: '#fef2f2' },
+  ];
+
+  const chosen = (isDark ? darkSubjects : lightSubjects)[idx];
+
+  return {
+    position: 'relative',
+    overflow: 'hidden',
+    margin: '0 0 8px',
+    padding: '7px 10px',
+    borderRadius: 11,
+    fontSize: '0.8rem',
+    fontWeight: 900,
+    lineHeight: 1.35,
+    letterSpacing: '0.02em',
+    background: chosen.bg,
+    backgroundSize: '200% 200%',
+    color: chosen.color,
+    border: `2px solid ${chosen.border}`,
+    boxShadow: `0 0 0 1px ${palette.surface}, 0 6px 14px -6px rgba(0, 0, 0, 0.42)`,
+    animation: `agriSubjectPulse ${4.5 + (num % 3) * 0.8}s ease-in-out infinite`,
+    animationDelay: `${-(num % 6) * 0.65}s`,
+    willChange: 'transform, background-position',
+  };
 }
 
 function normalizeIdentifier(raw: string): string {
@@ -474,7 +572,7 @@ export default function App() {
     studentId: string;
   }>({ questions: [], answers: {}, testNum: null, studentId: '' });
 
-  // Load Google Fonts + floating watermark animation CSS once
+  // Load Google Fonts + floating watermark & subject badge animations once
   useEffect(() => {
     const fontHref =
       'https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap';
@@ -494,6 +592,20 @@ export default function App() {
           0%   { transform: translate3d(-5%, -4%, 0) rotate(-15deg); }
           50%  { transform: translate3d(5%, 4%, 0) rotate(-15deg); }
           100% { transform: translate3d(-5%, -4%, 0) rotate(-15deg); }
+        }
+        @keyframes agriSubjectPulse {
+          0%, 100% { background-position: 0% 50%; transform: translateY(0px); }
+          50%      { background-position: 100% 50%; transform: translateY(-1.5px); }
+        }
+        @keyframes agriSubjectSheen {
+          0%   { transform: translateX(-140%) skewX(-20deg); }
+          45%, 100% { transform: translateX(260%) skewX(-20deg); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .agri-subject-badge,
+          .agri-subject-badge::after {
+            animation: none !important;
+          }
         }
       `;
       document.head.appendChild(style);
@@ -1499,6 +1611,8 @@ export default function App() {
               const subjectName = getMockTestSubject(testNum);
               const actualMcqCount = questionCountsByTest[testNum] ?? 0;
               const dbScore = attemptScoresByTest[testNum];
+              const titleBadgeStyle = getContrastTitleStyle(testNum, isDark, palette);
+              const subjectBadgeStyle = getSubjectBadgeStyle(testNum, isDark, palette);
 
               return (
                 <div
@@ -1545,25 +1659,17 @@ export default function App() {
                     </span>
                     <h3
                       style={{
-                        margin: '10px 0 4px',
-                        fontSize: '1.1rem',
-                        fontWeight: 800,
-                        color: palette.text,
+                        margin: '10px 0 8px',
+                        fontSize: '1.05rem',
+                        lineHeight: 1.25,
                         fontVariantNumeric: 'tabular-nums',
+                        ...titleBadgeStyle,
                       }}
                     >
                       Mock Test {testNum}
                     </h3>
-                    <div
-                      style={{
-                        margin: '0 0 6px',
-                        fontSize: '0.9rem',
-                        fontWeight: 800,
-                        lineHeight: 1.35,
-                        color: palette.accent,
-                      }}
-                    >
-                      {subjectName}
+                    <div className="agri-subject-badge" style={subjectBadgeStyle}>
+                      <span style={{ position: 'relative', zIndex: 1 }}>{subjectName}</span>
                     </div>
                     <p
                       style={{
@@ -1766,11 +1872,15 @@ export default function App() {
                 marginBottom: 14,
                 fontSize: '0.92rem',
                 fontWeight: 800,
-                color: palette.accent,
                 fontVariantNumeric: 'tabular-nums',
               }}
             >
-              <span>
+              <span
+                style={{
+                  fontSize: '0.9rem',
+                  ...getContrastTitleStyle(selectedTestNum, isDark, palette),
+                }}
+              >
                 Mock Test {selectedTestNum} — {getMockTestSubject(selectedTestNum)}
               </span>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -1832,7 +1942,7 @@ export default function App() {
                     Dashboard
                   </button>
                 )}
-                <span>
+                <span style={{ color: palette.accent }}>
                   {isReviewMode ? 'REVIEW & CATCH-UP • ' : ''}ID: {studentId || 'STUDENT'} • Q{' '}
                   {currentQIndex + 1}/{questions.length}
                 </span>
@@ -2072,10 +2182,9 @@ export default function App() {
           </h2>
           <p
             style={{
-              margin: '0 0 8px',
-              fontSize: '1.02rem',
-              fontWeight: 800,
-              color: palette.accent,
+              margin: '0 auto 8px',
+              fontSize: '0.96rem',
+              ...getContrastTitleStyle(selectedTestNum, isDark, palette),
             }}
           >
             Mock Test {selectedTestNum} — {getMockTestSubject(selectedTestNum)}
