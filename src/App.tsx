@@ -448,6 +448,8 @@ export default function App() {
   const [currentQIndex, setCurrentQIndex] = useState<number>(0);
   const [answersByQId, setAnswersByQId] = useState<Record<number, number>>({});
   const [isReviewMode, setIsReviewMode] = useState<boolean>(false);
+  const [hasCatchupChanges, setHasCatchupChanges] = useState<boolean>(false);
+  const [savingCatchup, setSavingCatchup] = useState<boolean>(false);
   const [score, setScore] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(false);
 
@@ -518,6 +520,7 @@ export default function App() {
     setCurrentQIndex(0);
     setAnswersByQId({});
     setIsReviewMode(false);
+    setHasCatchupChanges(false);
     setPrivacyShield(false);
     setScreen('LOGIN');
     setLoginError(message);
@@ -614,6 +617,7 @@ export default function App() {
         normalizedId
       );
       clearProgressFromStorage(normalizedId, testNum);
+      setHasCatchupChanges(false);
       setCompletedTests((prev) => (prev.includes(testNum) ? prev : [...prev, testNum]));
       setAttemptScoresByTest((prev) => ({
         ...prev,
@@ -622,6 +626,65 @@ export default function App() {
     }
     setPrivacyShield(false);
     setScreen('RESULTS');
+  };
+
+  const saveCatchupAttempt = async (): Promise<boolean> => {
+    if (!isReviewMode || selectedTestNum === null || !studentId.trim()) return true;
+    const normalizedId = normalizeIdentifier(studentId);
+    const updatedScore = calculateScoreFromAnswers(questions, answersByQId);
+
+    setSavingCatchup(true);
+    try {
+      const { data: existingRows, error: selectError } = await supabase
+        .from('agri_new_era_attempts')
+        .select('id')
+        .eq('student_identifier', normalizedId)
+        .eq('test_number', selectedTestNum)
+        .order('id', { ascending: false })
+        .limit(1);
+
+      if (!selectError && existingRows && existingRows.length > 0) {
+        const latestId = (existingRows[0] as { id: number }).id;
+        await supabase
+          .from('agri_new_era_attempts')
+          .update({
+            score: updatedScore,
+            total_questions: questions.length,
+          })
+          .eq('id', latestId);
+      } else {
+        await supabase.from('agri_new_era_attempts').insert({
+          student_identifier: normalizedId,
+          test_number: selectedTestNum,
+          score: updatedScore,
+          total_questions: questions.length,
+        });
+      }
+
+      saveSubmittedAnswers(
+        {
+          testNumber: selectedTestNum,
+          score: updatedScore,
+          totalQuestions: questions.length,
+          answers: answersByQId,
+          questions,
+          submittedAt: new Date().toISOString(),
+        },
+        normalizedId
+      );
+
+      setScore(updatedScore);
+      setHasCatchupChanges(false);
+      setAttemptScoresByTest((prev) => ({
+        ...prev,
+        [selectedTestNum]: { score: updatedScore, total: questions.length },
+      }));
+      return true;
+    } catch {
+      return false;
+    } finally {
+      setSavingCatchup(false);
+    }
   };
 
   useEffect(() => {
@@ -835,6 +898,7 @@ export default function App() {
     setLoading(true);
     setSelectedTestNum(testNum);
     setIsReviewMode(false);
+    setHasCatchupChanges(false);
 
     const { data: fetchedQuestions, error } = await supabase
       .from('agri_new_era_questions')
@@ -877,13 +941,18 @@ export default function App() {
     const localSnapshot = loadSubmittedAnswers(normalizedId, testNum);
     setSelectedTestNum(testNum);
     setIsReviewMode(true);
+    setHasCatchupChanges(false);
     setCaptureStrikes(0);
     setPrivacyShield(false);
 
     if (localSnapshot && localSnapshot.questions.length > 0) {
+      const recalculated = calculateScoreFromAnswers(
+        localSnapshot.questions,
+        localSnapshot.answers
+      );
       setQuestions(localSnapshot.questions);
       setAnswersByQId(localSnapshot.answers);
-      setScore(localSnapshot.score);
+      setScore(recalculated);
       setCurrentQIndex(0);
       setScreen('QUIZ');
       return;
@@ -913,14 +982,33 @@ export default function App() {
   };
 
   const handleOptionClick = (optionIndex: number) => {
-    if (isReviewMode || !currentQuestion || selectedTestNum === null || isAnswered) return;
+    if (!currentQuestion || selectedTestNum === null || isAnswered) return;
 
     const updatedAnswers = {
       ...answersByQId,
       [currentQuestion.id]: optionIndex,
     };
     setAnswersByQId(updatedAnswers);
-    saveProgressToStorage(studentId, selectedTestNum, updatedAnswers, currentQIndex);
+
+    if (isReviewMode) {
+      const normalizedId = normalizeIdentifier(studentId);
+      const updatedScore = calculateScoreFromAnswers(questions, updatedAnswers);
+      setScore(updatedScore);
+      setHasCatchupChanges(true);
+      saveSubmittedAnswers(
+        {
+          testNumber: selectedTestNum,
+          score: updatedScore,
+          totalQuestions: questions.length,
+          answers: updatedAnswers,
+          questions,
+          submittedAt: new Date().toISOString(),
+        },
+        normalizedId
+      );
+    } else {
+      saveProgressToStorage(studentId, selectedTestNum, updatedAnswers, currentQIndex);
+    }
   };
 
   const finishTest = async () => {
@@ -935,6 +1023,17 @@ export default function App() {
     }
   };
 
+  const handleJumpToNextUnattempted = () => {
+    if (questions.length === 0) return;
+    for (let offset = 1; offset <= questions.length; offset++) {
+      const idx = (currentQIndex + offset) % questions.length;
+      if (typeof answersByQId[questions[idx].id] !== 'number') {
+        goToQuestion(idx);
+        return;
+      }
+    }
+  };
+
   const handleBackQuestion = () => {
     if (currentQIndex > 0) {
       goToQuestion(currentQIndex - 1);
@@ -945,6 +1044,9 @@ export default function App() {
     if (currentQIndex < questions.length - 1) {
       goToQuestion(currentQIndex + 1);
     } else if (isReviewMode) {
+      if (hasCatchupChanges) {
+        await saveCatchupAttempt();
+      }
       await handleReturnToDashboard();
     } else {
       setLoading(true);
@@ -954,7 +1056,11 @@ export default function App() {
   };
 
   const handleReturnToDashboard = async () => {
+    if (isReviewMode && hasCatchupChanges) {
+      await saveCatchupAttempt();
+    }
     setIsReviewMode(false);
+    setHasCatchupChanges(false);
     setPrivacyShield(false);
     const normalizedId = normalizeIdentifier(studentId);
     if (normalizedId) {
@@ -967,7 +1073,11 @@ export default function App() {
   const currentOptions = currentQuestion ? parseOptions(currentQuestion.options) : [];
   const selectedOption = currentQuestion ? (answersByQId[currentQuestion.id] ?? null) : null;
   const isAnswered = selectedOption !== null;
-  const attemptedCount = Object.keys(answersByQId).length;
+  const attemptedCount = questions.reduce(
+    (sum, q) => sum + (typeof answersByQId[q.id] === 'number' ? 1 : 0),
+    0
+  );
+  const unattemptedCount = Math.max(questions.length - attemptedCount, 0);
   const accuracyPct =
     questions.length > 0 ? Math.round((score / questions.length) * 100) : 0;
   const totalAvailableMcqs = Object.values(questionCountsByTest).reduce(
@@ -1663,7 +1773,46 @@ export default function App() {
               <span>
                 Mock Test {selectedTestNum} — {getMockTestSubject(selectedTestNum)}
               </span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                {isReviewMode && unattemptedCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleJumpToNextUnattempted}
+                    style={{
+                      fontFamily: STUDENT_FONT_FAMILY,
+                      padding: '4px 10px',
+                      borderRadius: 999,
+                      border: `1.5px solid ${palette.accentSoftBorder}`,
+                      background: palette.accentSoftBg,
+                      color: palette.accentSoftText,
+                      fontSize: '0.78rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Next Unattempted ({unattemptedCount})
+                  </button>
+                )}
+                {isReviewMode && hasCatchupChanges && (
+                  <button
+                    type="button"
+                    disabled={savingCatchup}
+                    onClick={() => void saveCatchupAttempt()}
+                    style={{
+                      fontFamily: STUDENT_FONT_FAMILY,
+                      padding: '4px 10px',
+                      borderRadius: 999,
+                      border: 'none',
+                      background: palette.primary,
+                      color: palette.primaryText,
+                      fontSize: '0.78rem',
+                      fontWeight: 800,
+                      cursor: savingCatchup ? 'not-allowed' : 'pointer',
+                    }}
+                  >
+                    {savingCatchup ? 'Saving...' : 'Save New Answers'}
+                  </button>
+                )}
                 {isReviewMode && (
                   <button
                     type="button"
@@ -1684,7 +1833,7 @@ export default function App() {
                   </button>
                 )}
                 <span>
-                  {isReviewMode ? 'SAVED ANSWER • ' : ''}ID: {studentId || 'STUDENT'} • Q{' '}
+                  {isReviewMode ? 'REVIEW & CATCH-UP • ' : ''}ID: {studentId || 'STUDENT'} • Q{' '}
                   {currentQIndex + 1}/{questions.length}
                 </span>
               </div>
@@ -1746,7 +1895,7 @@ export default function App() {
                   <button
                     key={idx}
                     type="button"
-                    disabled={isReviewMode || isAnswered}
+                    disabled={isAnswered}
                     onClick={() => handleOptionClick(idx)}
                     style={{
                       textAlign: 'left',
@@ -1759,7 +1908,7 @@ export default function App() {
                       lineHeight: 1.55,
                       fontWeight: 700,
                       fontFamily: STUDENT_FONT_FAMILY,
-                      cursor: isReviewMode || isAnswered ? 'default' : 'pointer',
+                      cursor: isAnswered ? 'default' : 'pointer',
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
@@ -1799,14 +1948,14 @@ export default function App() {
                   marginTop: 16,
                   padding: '12px 16px',
                   borderRadius: 12,
-                  background: palette.surfaceAlt,
-                  border: `1.5px solid ${palette.border}`,
+                  background: palette.accentSoftBg,
+                  border: `1.5px solid ${palette.accentSoftBorder}`,
                   fontSize: '0.94rem',
                   fontWeight: 700,
-                  color: palette.textMuted,
+                  color: palette.accentSoftText,
                 }}
               >
-                No answer was saved for this question.
+                Unattempted MCQ — select an option above to attempt it now and update your score.
               </div>
             )}
 
@@ -1860,6 +2009,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleNextOrSubmit}
+                disabled={savingCatchup}
                 className="btn-primary-portal"
                 style={{
                   fontFamily: STUDENT_FONT_FAMILY,
@@ -1875,7 +2025,11 @@ export default function App() {
               >
                 {currentQIndex === questions.length - 1
                   ? isReviewMode
-                    ? 'Finish Review'
+                    ? hasCatchupChanges
+                      ? savingCatchup
+                        ? 'Saving...'
+                        : 'Save & Finish Review'
+                      : 'Finish Review'
                     : 'Submit Entire Test'
                   : 'Next →'}
               </button>
